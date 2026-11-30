@@ -385,7 +385,7 @@ height_desc <- if (param$height_method == "field") {
   paste0("Local height-diameter model fitted to ", height_mod_used$n_height,
     " field height measurements with BIOMASS::modelHD(): ",
     height_mod_used$method, " model, RSE ", round(height_mod_used$RSE_used, 2), " m. ",
-    if (param$height_model == "best") {
+    if (param$height_field == "best") {
       if (length(height_mod_failed) > 0) {
         "Chosen as the model with the lowest RSE among least-squares fits, of those whose Bayesian model converged"
       } else {
@@ -735,6 +735,24 @@ choice <- bind_rows(
         "overestimate standing AGB with allometries fitted partly to ",
         "diameters measured above buttresses, but make this bias more ",
         "consistent among sites with different distributions of HOM")
+    } else if (param$taper_method == "custom") {
+      paste0("Diameters of non-palm stems measured above 1.3 m are corrected ",
+        "to their equivalent at 1.3 m with an exponential taper model, with ",
+        "the taper parameter b = ", 
+        paste(deparse(taper_custom$formula, width.cutoff = 500), collapse = " "), 
+        ", where ",
+        paste0(names(taper_custom$parameters), " = ", 
+          signif(unlist(taper_custom$parameters), 4), collapse = ", "),
+        taper_custom$how,
+        if (nzchar(taper_custom$reference)) {
+          paste0(" (", taper_custom$reference, ")")
+        },
+        if ("SP" %in% taper_custom$variables && !is.null(param$taper_species)) {
+          ", with species terms"
+        },
+        ", and b at least 0. Corrected diameters are used to estimate ",
+        "height and AGB. They overestimate standing AGB with allometries ",
+        "fitted partly to diameters measured above buttresses")
     } else {
       "Diameters measured above 1.3 m are not corrected for taper"
     }),

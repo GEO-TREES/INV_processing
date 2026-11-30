@@ -167,7 +167,7 @@ There should be one `param.yaml` file for each version of the processed data.
 * `outside_max_dist_m` -- Maximum distance in metres outside the quadrat grid at which stems are assigned to the nearest quadrat, e.g. `5`. `0` excludes all stems outside the grid from quadrat summaries
 * `corner_outlier_dist_m` -- Maximum distance in metres between a measured plot corner and the fitted plot polygon, beyond which the corner is treated as an outlier, e.g. `10`, see [Fit plot spatial polygons]
 * `quad_grid_tol` -- Maximum proportion of the area of each plot which may be excluded from the grid of quadrats, e.g. `0.1`. The automated workflow centres the quadrat grid in each plot, so where the plot dimensions are not a multiple of the quadrat dimensions, equal strips along opposite edges of the plot are excluded, e.g. `0.4` allows 100 x 100 m quadrats in a 250 x 250 m plot, which excludes 36% of the plot
-* `height_model` -- Height-diameter model used if `height_method` is `"field"`, one of `"best"` (lowest residual standard error), `"log1"`, `"log2"`, `"weibull"` or `"michaelis"`
+* `height_field` -- Height-diameter model used if `height_method` is `"field"`, one of `"best"` (lowest residual standard error), `"log1"`, `"log2"`, `"weibull"` or `"michaelis"`
 * `agbd_diam_min_cm` -- Minimum stem diameter in cm for AGB density. The larger of this and the minimum diameter threshold of each plot is used, e.g. `10`, the value in the template `param.yaml`, excludes stems below 10 cm in plots with a lower threshold, and `0` uses the threshold of each plot
 * `include_broken` -- `true` or `false`, whether stems broken above the POM are included in AGB density
 * `corner_error` -- Optional, the error of the GNSS coordinates of plot corners, propagated to quadrat area: `"none"` (default), `"residual"`, its standard deviation estimated from the residuals of the GNSS points around the fitted plot polygons, pooled across plots, or a standard deviation in m. Each plot corner is shifted by a random error in each simulation, and the AGB of each quadrat is divided by its area in that simulation. This is done in the automated workflow, not in this worked example
@@ -180,8 +180,9 @@ There should be one `param.yaml` file for each version of the processed data.
 * `quad_origin` -- Optional, alignment of the quadrat grid in each plot: `"centre"` (default) centres the grid in the plot, `"corner"` starts it at the origin corner of the plot, and `[x, y]` starts it x and y m from the origin corner. Where the plot dimensions are not a multiple of the quadrat dimensions, strips of the plot outside the grid are left out
 * `missing_diam_method` -- Optional, how live stems without a diameter measurement are treated: `"impute"` (default) imputes their diameter in each Monte Carlo simulation from the other trees in the same plot, see [Missing measurements], or `"exclude"` excludes them
 * `als_date` -- Optional, date of the airborne lidar acquisition matched to the plot data, `"YYYY-MM-DD"`, `"YYYY-MM"` or `"YYYY"`, used to report the time between the ALS acquisition and the census
-* `taper_method` -- Optional, correction of diameters measured above 1.3 m to their equivalent at 1.3 m with an exponential taper model, used to estimate height and AGB: `"none"` (default), `"cushman2014"` (Cushman et al. 2014, Barro Colorado Island only) or `"cushman2021"` (Cushman et al. 2021, general model fitted at five lowland tropical forest sites). Palms are not corrected. Diameter thresholds use the measured diameter
-* `taper_species` -- Optional, species terms of `"cushman2014"` by taxon name, e.g. `{"Ceiba pentandra": 0.0495}`
+* `taper_method` -- Optional, correction of diameters measured above 1.3 m to their equivalent at 1.3 m with an exponential taper model, used to estimate height and AGB: `"none"` (default), `"cushman2014"` (Cushman et al. 2014, Barro Colorado Island only), `"cushman2021"` (Cushman et al. 2021, general model fitted at five lowland tropical forest sites) or `"custom"` (the model in `taper_custom`). Palms are not corrected. Diameter thresholds use the measured diameter
+* `taper_species` -- Optional, species terms of `"cushman2014"` by taxon name, e.g. `{"Ceiba pentandra": 0.0495}`. Also `SP` in the formula of `taper_custom`
+* `taper_custom` -- Required if `taper_method` is `"custom"`, a published or locally fitted taper model: `formula`, the taper parameter b of the exponential taper model as a function of the measured diameter `D` (cm), the height of the measurement `HOM` (m), wood density `WD` (g cm^-3^) and the species term `SP`, e.g. `"a + b1 * log(D) + b2 * log(HOM)"`, `parameters`, a named list of parameter values, and `reference`. Or a model of b or log(b) fitted with brms: `model`, the path of an `.rds` file, and `variables`, which says what each variable of the model is, e.g. `{b: "B", dbh_cm: "D", hom_m: "HOM"}`. b is at least 0. The uncertainty of the correction is not propagated to AGB, so there is no `sigma`, and a brms model is used at the posterior mean of its parameters
 * `stem_allometry` -- Optional, `true` or `false` (default), whether stems use the AGB allometry in `agb_allometry` in the stem table, e.g. `"goodman2013"` for palms, see `agb_allometries` in `func.R`. Stems without one use Chave et al. (2014)
 * `growth_form_exclude` -- Optional, values of `growth_form` in the stem table excluded from AGB density, e.g. `["strangler"]`. These stems have AGB estimates. None by default
 * `height_custom` -- Required if `height_method` is `"custom"`, the height-diameter model: `formula`, height (m) as a function of diameter `D` (cm), e.g. `"a * D^b / (k + D^b)"`; `parameters`, e.g. `{a: 57.1, b: 0.73, k: 21.79}`; `sigma`, the residual standard deviation; `link`, `"log"` (default) if the residual error is log-normal and `formula` gives the median height, or `"identity"`; and `reference` . It takes the same forms as `agb_custom`: `draws` or `vcov` propagate the uncertainty in the parameters of an equation, or `model` names a model fitted with `brms`, with `variables` saying which variable is height (`H`) and which diameter (`D`)
@@ -223,7 +224,7 @@ param_name_vec <- c(
   "outside_max_dist_m",
   "corner_outlier_dist_m",
   "quad_grid_tol",
-  "height_model",
+  "height_field",
   "agbd_diam_min_cm",
   "include_broken",
   "multi_stem_method",
@@ -318,7 +319,7 @@ param_choices <- list(
   height_method = c("regional", "field", "custom"),
   wd_method = c("regional", "field", "local"),
   polygon_method = c("exact", "affine", "procrustes"),
-  height_model = c("best", "log1", "log2", "weibull", "michaelis"),
+  height_field = c("best", "log1", "log2", "weibull", "michaelis"),
   multi_stem_method = c("equivalent", "stem"),
   unmapped_method = c("random", "exclude")
 )
@@ -1222,14 +1223,14 @@ kable(height_mod_comp)
 ```
 
 ```{r}
-# Choose height diameter model, set by `height_model`. If "best", use the
+# Choose height diameter model, set by `height_field`. If "best", use the
 # model with the lowest residual standard error, calculated on the
 # untransformed height scale for all models, so comparable across log and
 # non-log models
-height_mod_best <- if (param$height_model == "best") {
+height_mod_best <- if (param$height_field == "best") {
   height_mod_comp$method[which.min(height_mod_comp$RSE)]
 } else {
-  param$height_model
+  param$height_field
 }
 
 # Fit best height diameter model. If `height_method` is "field", the model
@@ -1284,11 +1285,11 @@ where there are few height measurements.
 
 The Bayesian model must converge, i.e. the maximum Rhat of its parameters
 must be at or below 1.05. The parameters of the Weibull and Michaelis-Menten
-models can be poorly identified. In the automated workflow, if `height_model`
+models can be poorly identified. In the automated workflow, if `height_field`
 is `"best"` and the Bayesian model of the form with the lowest RSE does not
-converge, the form with the next lowest RSE is tried. If `height_model` names
+converge, the form with the next lowest RSE is tried. If `height_field` names
 a form which does not converge, processing stops. In that case, set
-`height_model` to another form, e.g. `"log2"`. The Weibull model does not converge with the default priors of
+`height_field` to another form, e.g. `"log2"`. The Weibull model does not converge with the default priors of
 `BIOMASS::modelHD()`, so `heightBayes()` gives it the bounded uniform priors
 suggested in the `BIOMASS` vignette.
 

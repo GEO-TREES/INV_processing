@@ -15,7 +15,7 @@ corner_error: "none"
 corner_outlier_dist_m: 10
 quad_grid_tol: 0.1
 quad_origin: "centre"
-height_model: "best"
+height_field: "best"
 agbd_diam_min_cm: 10
 include_broken: true
 multi_stem_method: "equivalent"
@@ -27,9 +27,34 @@ stem_allometry: false
 growth_form_exclude: ["strangler","liana"]
 crown_method: "none"
 diam_error: "chave2004"
-# Optional, species terms of the "cushman2014" taper model, by taxon name
+# Optional, species terms of the "cushman2014" taper model, by taxon name.
+# Also SP in the formula of taper_custom, 0 for species without a term
 # taper_species:
 #   Ceiba pentandra: 0.0495
+# Required if taper_method is "custom", a published or locally fitted taper
+# model: the taper parameter b of the exponential taper model, 
+# d = D exp(-b (h - 1.3)), as a function of the measured diameter D (cm), the
+# height of the measurement HOM (m), wood density WD (g cm-3) and the species
+# term SP. Logs are natural logs. b is at least 0. The correction is a single 
+# value for each stem, so there is no sigma
+# taper_custom:
+#   formula: "a + b1 * log(D) + b2 * log(HOM) + b3 * log(WD)"
+#   parameters:
+#     a: 0.151
+#     b1: -0.025
+#     b2: -0.02
+#     b3: -0.021
+#   reference: "Cushman et al. (2021), Model 1"
+# or a model of b or log(b) fitted with brms, saved with saveRDS(), used at
+# the posterior mean of its parameters. `variables` says what each variable
+# of the model is: "B" for the taper parameter, "D", "HOM" or "WD"
+# taper_custom:
+#   model: "./dat/sites/PanamaCanal/INV/2023/L0/v1/taper_model.rds"
+#   variables:
+#     b: "B"
+#     dbh_cm: "D"
+#     hom_m: "HOM"
+#   reference: "Local taper model"
 # Required if height_method is "custom", a published height-diameter model,
 # height (m) as a function of diameter D (cm)
 # height_custom:

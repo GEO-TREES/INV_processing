@@ -24,6 +24,64 @@ test_that("taperB() gives the Cushman et al. (2021) taper parameter, at least 0"
   expect_error(taperB(50, 3, "none"), "Unknown taper method")
 })
 
+taper_ok <- list(
+  formula = "a + b1 * log(D) + b2 * log(HOM) + b3 * log(WD)",
+  parameters = list(a = 0.151, b1 = -0.025, b2 = -0.02, b3 = -0.021),
+  reference = "Cushman et al. (2021), Model 1")
+
+test_that("taperCustom() builds a taper model which matches the built-in models", {
+  mod <- taperCustom(taper_ok)
+  expect_equal(mod$variables, c("D", "HOM", "WD"))
+  expect_equal(mod$reference, "Cushman et al. (2021), Model 1")
+  d <- c(20, 50, 300)
+  hom <- c(2, 3, 10)
+  expect_equal(taperB(d, hom, "custom", wd = 0.6, custom = mod),
+    taperB(d, hom, "cushman2021", wd = 0.6))
+  # b is at least 0
+  expect_equal(taperB(300, 10, "custom", wd = 0.6, custom = mod), 0)
+
+  # A model of log(b), with species terms
+  mod14 <- taperCustom(list(
+    formula = "exp(a + SP + b1 * log(D) + b2 * log(HOM))",
+    parameters = list(a = -2.0205, b1 = -0.5053, b2 = 0.3748)))
+  expect_equal(mod14$variables, c("D", "HOM", "SP"))
+  expect_equal(mod14$reference, "")
+  expect_equal(taperB(d, hom, "custom", sp_term = c(0, 0.4865, 0), custom = mod14),
+    taperB(d, hom, "cushman2014", sp_term = c(0, 0.4865, 0)))
+  # Wood density is not needed if the formula does not use it
+  expect_equal(taperB(50, 3, "custom", custom = mod14), taperB(50, 3, "cushman2014"))
+
+  # A constant taper parameter
+  mod_const <- taperCustom(list(formula = "b", parameters = list(b = 0.03)))
+  expect_equal(taperB(d, hom, "custom", custom = mod_const), rep(0.03, 3))
+})
+
+test_that("taperCustom() rejects invalid taper models", {
+  expect_error(taperCustom(taper_ok["formula"]), "formula` and")
+  expect_error(taperCustom(NULL), "formula` and")
+  expect_error(taperCustom(modifyList(taper_ok, list(vcov = list()))), "not used: vcov")
+  expect_error(taperCustom(list(model = "./no/such/model.rds", 
+    variables = list(b = "B"))), "not found")
+  expect_error(taperCustom(modifyList(taper_ok, list(model = "x.rds"))), "not both")
+  expect_error(taperCustom(modifyList(taper_ok, list(sigma = 0.1))), "not used: sigma")
+  expect_error(taperCustom(modifyList(taper_ok, list(parameters = list(a = "x")))), 
+    "named numbers")
+  expect_error(taperCustom(list(formula = "a * D", parameters = list(0.1))), 
+    "named numbers")
+  expect_error(taperCustom(list(formula = "a * D", parameters = list(a = 0.1, D = 1))), 
+    "can't be named")
+  expect_error(taperCustom(list(formula = "a * D + k", parameters = list(a = 0.1))), 
+    "or in `parameters`: k")
+  # log() of a negative number warns, then the taper parameter is not finite
+  expect_error(suppressWarnings(
+    taperCustom(list(formula = "a * log(D - 200)", parameters = list(a = 0.1)))), 
+    "finite")
+  expect_error(taperB(50, 3, "custom"), "needs a taper model")
+  # Signs the wrong way round give no correction
+  expect_warning(taperCustom(list(formula = "a * log(D)", parameters = list(a = -0.1))),
+    "would not be corrected")
+})
+
 test_that("taperDiam() replaces diameters with taper-corrected diameters", {
   stem <- data.frame(record_id = 1:3, diam_cm = c(50, 20, NA))
   stem_height <- data.frame(record_id = c(1, 2, 3),
@@ -147,6 +205,49 @@ test_that("agbAllomMean() averages over rows of parameters", {
   expect_equal(agbAllomMean(allom, D = D),
     (exp(p$a[1] + p$b[1] * log(D) + p$sigma[1]^2 / 2) +
       exp(p$a[2] + p$b[2] * log(D) + p$sigma[2]^2 / 2)) / 2)
+})
+
+# Fits a model with brms, so it is only run if the environment variable 
+# INV_TEST_BRMS is set
+test_that("taperCustom() takes a taper model fitted with brms", {
+  skip_if_not(nzchar(Sys.getenv("INV_TEST_BRMS")), "INV_TEST_BRMS not set")
+  skip_if_not_installed("brms")
+  set.seed(1)
+  n <- 200
+  dat <- data.frame(
+    dbh_cm = exp(runif(n, log(15), log(150))), 
+    hom_m = runif(n, 1.5, 8))
+  dat$b <- exp(-2.0205 - 0.5053 * log(dat$dbh_cm) + 0.3748 * log(dat$hom_m) + 
+    rnorm(n, 0, 0.2))
+  vars <- list(b = "B", dbh_cm = "D", hom_m = "HOM")
+  new <- data.frame(dbh_cm = c(20, 60, 120), hom_m = c(2, 3, 6))
+
+  # Linear model of log(b)
+  fit <- brms::brm(log(b) ~ log(dbh_cm) + log(hom_m), data = dat,
+    chains = 2, iter = 1000, refresh = 0, seed = 1, silent = 2)
+  mod <- taperCustom(list(model = fit, variables = vars, reference = "Simulated"))
+  expect_equal(mod$variables, c("D", "HOM"))
+  expect_match(mod$how, "posterior mean")
+  # b at the posterior mean of the parameters: the exponent of the mean of
+  # the linear predictor
+  b_brms <- exp(colMeans(brms::posterior_linpred(fit, newdata = new)))
+  b_mod <- taperB(new$dbh_cm, new$hom_m, "custom", custom = mod)
+  expect_equal(b_mod, unname(b_brms), tolerance = 1e-6)
+  # Close to the model the data were simulated from
+  expect_equal(b_mod, taperB(new$dbh_cm, new$hom_m, "cushman2014"), tolerance = 0.1)
+
+  # From a file
+  file <- tempfile(fileext = ".rds")
+  saveRDS(fit, file)
+  expect_equal(taperCustom(list(model = file, variables = vars))$parameters, 
+    mod$parameters)
+
+  # Models which can't be converted
+  expect_error(taperCustom(list(model = fit, variables = list(dbh_cm = "D"))), "\"B\"")
+  expect_error(taperCustom(list(model = fit, variables = list(b = "B", dbh_cm = "D"))), 
+    "hom_m")
+  expect_error(taperCustom(list(model = fit, variables = list(b = "B", dbh_cm = "H"))), 
+    "variables")
 })
 
 # Fits models with brms, which takes a few minutes, so it is only run if the

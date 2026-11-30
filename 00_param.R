@@ -35,7 +35,7 @@ param_name_vec <- c(
   "outside_max_dist_m",
   "corner_outlier_dist_m",
   "quad_grid_tol",
-  "height_model",
+  "height_field",
   "agbd_diam_min_cm",
   "include_broken",
   "multi_stem_method",
@@ -56,9 +56,12 @@ param_name_vec <- c(
 # treated, see ./08_agb_mc.R: "impute" (default) or "exclude"
 # `taper_method` is the correction of diameters measured away from 1.3 m to
 # their equivalent at 1.3 m, see `taperB()` in ./func.R: "none" (default),
-# "cushman2014" (Barro Colorado Island only) or "cushman2021"
+# "cushman2014" (Barro Colorado Island only), "cushman2021", or "custom"
 # `taper_species` is the species terms of "cushman2014", by taxon name, e.g.
-# {"Ceiba pentandra": 0.0495}. Other species use the base class
+# {"Ceiba pentandra": 0.0495}. Other species use the base class. Also `SP`
+# in the formula of `taper_custom`
+# `taper_custom` is the taper model used if `taper_method` is "custom", see
+# `taperCustom()` in ./func.R
 # `stem_allometry` is whether stems use the AGB allometry in `agb_allometry`
 # in the stem table, see `agb_allometries` in ./func.R: false (default) or
 # true
@@ -86,6 +89,7 @@ param_optional_vec <- c(
   "missing_diam_method",
   "taper_method",
   "taper_species",
+  "taper_custom",
   "stem_allometry",
   "corner_error",
   "agb_method",
@@ -104,6 +108,11 @@ rocrate_name_vec <- c(
   "affiliation",
   "license"
 )
+
+# Parameters which have been renamed
+if (!is.null(param$height_model) && is.null(param$height_field)) {
+  stop("`height_model` is now called `height_field`, rename it in ", p_file)
+}
 
 # Check all parameters present
 # `s3_dir` is only needed if `opt_s3` is TRUE
@@ -130,7 +139,7 @@ param_choices <- list(
   height_method = c("regional", "field", "custom"),
   wd_method = c("regional", "field", "local"),
   polygon_method = c("exact", "affine", "procrustes"),
-  height_model = c("best", "log1", "log2", "weibull", "michaelis"),
+  height_field = c("best", "log1", "log2", "weibull", "michaelis"),
   multi_stem_method = c("equivalent", "stem"),
   unmapped_method = c("random", "exclude")
 )
@@ -195,8 +204,20 @@ if (!identical(param$missing_diam_method, "impute") &&
 if (is.null(param$taper_method)) {
   param$taper_method <- "none"
 }
-if (!param$taper_method %in% c("none", "cushman2014", "cushman2021")) {
-  stop("`taper_method` must be one of: none, cushman2014, cushman2021")
+if (!param$taper_method %in% c("none", "cushman2014", "cushman2021", "custom")) {
+  stop("`taper_method` must be one of: none, cushman2014, cushman2021, custom")
+}
+# Taper model used if `taper_method` is "custom", as with `height_method` and
+# `height_custom`, see `taperCustom()` in ./func.R
+taper_custom <- NULL
+if (param$taper_method == "custom") {
+  if (is.null(param$taper_custom)) {
+    stop("`taper_method` is \"custom\", so `taper_custom` must give the ",
+      "taper model's `formula` and `parameters`, or a `model` fitted with brms")
+  }
+  taper_custom <- taperCustom(param$taper_custom)
+} else if (!is.null(param$taper_custom)) {
+  stop("`taper_custom` is given, so `taper_method` must be \"custom\" to use it")
 }
 if (!is.null(param$taper_species) && (!is.list(param$taper_species) ||
   is.null(names(param$taper_species)) ||

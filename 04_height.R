@@ -3,7 +3,8 @@
 # Last updated: 2026-11-27
 
 # Diameter at 1.3 m, corrected for taper, see `taper_method` in param.yaml
-# and `taperB()` in ./func.R. Only stems measured above 1.3 m are corrected,
+# and `taperB()` in ./func.R, or the model in `taper_custom` if it is 
+# "custom". Only stems measured above 1.3 m are corrected,
 # as the taper models were fitted to stems measured above buttresses. Palms
 # keep the measured diameter, as they don't taper like buttressed trees.
 # Stems without a POM were measured at the default POM of the plot. The
@@ -19,7 +20,7 @@ if (param$taper_method != "none") {
     paste(stem_wd$genus[wd_i], stem_wd$species[wd_i])]
   sp_term[is.na(sp_term)] <- 0
   b <- taperB(stem$diam_cm, hom, param$taper_method,
-    wd = stem_wd$meanWD[wd_i], sp_term = sp_term)
+    wd = stem_wd$meanWD[wd_i], sp_term = sp_term, custom = taper_custom)
   taper_corr <- !palm & !is.na(stem$diam_cm) & !is.na(hom) & hom > 1.3 + 1e-6
   diam_cm_taper <- stem$diam_cm
   diam_cm_taper[taper_corr] <- stem$diam_cm[taper_corr] /
@@ -92,14 +93,14 @@ if (param$height_method == "regional") {
     useCache = FALSE,
     drawGraph = FALSE)
 
-  # Choose height diameter model, set by `height_model`. If "best", use the
+  # Choose height diameter model, set by `height_field`. If "best", use the
   # model with the lowest residual standard error, calculated on the
   # untransformed height scale for all models, so comparable across log and
   # non-log models
-  height_mod_best <- if (param$height_model == "best") {
+  height_mod_best <- if (param$height_field == "best") {
     height_mod_comp$method[which.min(height_mod_comp$RSE)]
   } else {
-    param$height_model
+    param$height_field
   }
 
   msgTable(height_mod_comp, paste0("Height-diameter models, fitted by least ",
@@ -117,11 +118,11 @@ if (param$height_method == "regional") {
   #
   # The parameters of some forms of model, mostly Weibull and
   # Michaelis-Menten, can be poorly identified, so that the Bayesian model
-  # does not converge. If `height_model` is "best", the forms are then tried
+  # does not converge. If `height_field` is "best", the forms are then tried
   # in order of RSE, and the first whose Bayesian model converges is used.
-  # If `height_model` names a form, processing stops if it does not converge
+  # If `height_field` names a form, processing stops if it does not converge
   height_mod_comp$bayes_rhat_max <- NA_real_
-  height_mod_try <- if (param$height_model == "best") {
+  height_mod_try <- if (param$height_field == "best") {
     height_mod_comp$method[order(height_mod_comp$RSE)]
   } else {
     height_mod_best
@@ -144,7 +145,7 @@ if (param$height_method == "regional") {
   if (!height_mod$converged) {
     stop("No Bayesian height-diameter model converged, of: ",
       paste(height_mod_try, collapse = ", "),
-      if (param$height_model != "best") ". Set `height_model` to another form of model")
+      if (param$height_field != "best") ". Set `height_field` to another form of model")
   }
   height_mod_best <- i
   msgTable(data.frame(

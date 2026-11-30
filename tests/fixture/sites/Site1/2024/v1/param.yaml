@@ -16,7 +16,7 @@ polygon_method: procrustes
 outside_max_dist_m: 0
 corner_outlier_dist_m: 10
 quad_grid_tol: 0.1
-height_model: best
+height_field: best
 agbd_diam_min_cm: 0
 include_broken: yes
 multi_stem_method: equivalent

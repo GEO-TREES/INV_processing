@@ -940,22 +940,158 @@ agbdFilter <- function(stem, plot, record_fil, diam_min_cm = 0,
 #'     model of Cushman et al. (2021), Table 2, Model 1, fitted at five
 #'     lowland tropical forest sites: b = 0.151 - 0.025 log(D) -
 #'     0.02 log(hom) - 0.021 log(wd), without the site effect. Logs are
-#'     natural logs
-#' @param wd wood density (g cm-3), used by "cushman2021"
-#' @param sp_term species term of "cushman2014", 0 for species without a term
+#'     natural logs. Or "custom", the model in `custom`
+#' @param wd wood density (g cm-3), used by "cushman2021", and by "custom" if
+#'     its formula uses `WD`
+#' @param sp_term species term of "cushman2014", 0 for species without a term.
+#'     Also `SP` in the formula of "custom"
+#' @param custom taper model from `taperCustom()`, used by "custom"
 #'
-#' @return vector of b. For "cushman2021", b is at least 0, as the model can
-#'     give b < 0 for very large trees measured high on the stem, which would
-#'     make the diameter at 1.3 m smaller than the measured diameter
+#' @return vector of b. For "cushman2021" and "custom", b is at least 0, as 
+#'     a model can give b < 0 for very large trees measured high on the stem, 
+#'     which would make the diameter at 1.3 m smaller than the measured 
+#'     diameter
 #'
-taperB <- function(diam, hom, method, wd = NULL, sp_term = 0) {
+taperB <- function(diam, hom, method, wd = NULL, sp_term = 0, custom = NULL) {
   if (method == "cushman2014") {
     exp(-2.0205 + sp_term - 0.5053 * log(diam) + 0.3748 * log(hom))
   } else if (method == "cushman2021") {
     pmax(0.151 - 0.025 * log(diam) - 0.02 * log(hom) - 0.021 * log(wd), 0)
+  } else if (method == "custom") {
+    if (is.null(custom)) {
+      stop("Taper method \"custom\" needs a taper model from `taperCustom()`")
+    }
+    n <- length(diam)
+    b <- eval(custom$formula, c(custom$parameters, list(
+      D = diam, 
+      HOM = hom, 
+      WD = if (is.null(wd)) rep(NA_real_, n) else wd,
+      SP = rep_len(sp_term, n))))
+    pmax(rep_len(as.numeric(b), n), 0)
   } else {
     stop("Unknown taper method: ", method)
   }
+}
+
+#' Taper model from param.yaml
+#'
+#' A published or locally fitted model of the taper parameter b of the 
+#' exponential taper model, d = D exp(-b (h - 1.3)), see `taperB()`. Used if 
+#' `taper_method` is "custom", in the same way as `height_custom` for 
+#' height-diameter models. The correction is a single value for each stem, 
+#' its uncertainty is not propagated to AGB, so the model has no `sigma`, 
+#' and a model fitted with brms is used at the posterior mean of its 
+#' parameters.
+#'
+#' @param x `taper_custom` from param.yaml, a list in one of two forms. 
+#'     Either an equation: `formula`, a string giving b as a function of the 
+#'     measured diameter `D` (cm), the height of the measurement `HOM` (m), 
+#'     wood density `WD` (g cm-3) and the species term `SP`, from 
+#'     `taper_species` in param.yaml, 0 for species without one, e.g. 
+#'     "a + b1 * log(D) + b2 * log(HOM)", and `parameters`, a named list of 
+#'     parameter values. Logs are natural logs. A model of log(b) is written 
+#'     with exp(), e.g. "exp(a + SP + b1 * log(D) + b2 * log(HOM))". Or a 
+#'     model fitted with brms: `model`, the path of an .rds file of the 
+#'     model, and `variables`, a named list which says what each variable of 
+#'     the model is: "B" for the taper parameter, the response, "D", "HOM" or 
+#'     "WD", e.g. {b: "B", dbh_cm: "D", hom_m: "HOM"}. The response of the 
+#'     model is b or log(b), see `brmsEquation()` for the models which can be 
+#'     used. Both forms take a `reference`
+#'
+#' @return list with `formula` (an expression), `parameters`, `reference`, 
+#'     `variables`, the variables used by the formula, and `how`, a 
+#'     description of where the parameters come from, used by `taperB()`
+#'
+taperCustom <- function(x) {
+  if (!is.list(x) || (is.null(x$model) && 
+    (is.null(x$formula) || is.null(x$parameters)))) {
+    stop("`taper_custom` must give the taper model's `formula` and ",
+      "`parameters`, or `model`, the path of a model fitted with brms")
+  }
+  param_extra <- setdiff(names(x), 
+    c("formula", "parameters", "reference", "model", "variables"))
+  if (length(param_extra) > 0) {
+    stop("`taper_custom` has items which are not used: ", 
+      paste(param_extra, collapse = ", "), ". The taper correction is a ",
+      "single value for each stem, so it has no `sigma`, `link`, `draws` ",
+      "or `vcov`")
+  }
+  vars <- c("D", "HOM", "WD", "SP")
+  how <- ""
+
+  if (!is.null(x$model)) {
+    # A model fitted with brms, at the posterior mean of its parameters
+    if (!is.null(x$formula) || !is.null(x$parameters)) {
+      stop("`taper_custom` must give either `model`, or `formula` and ",
+        "`parameters`, not both")
+    }
+    fit <- x$model
+    if (is.character(fit)) {
+      if (length(fit) != 1 || !file.exists(fit)) {
+        stop("`model` in `taper_custom` not found: ", paste(fit, collapse = ", "))
+      }
+      fit <- readRDS(fit)
+    }
+    var_bad <- setdiff(unlist(x$variables), c("B", "D", "HOM", "WD"))
+    if (length(var_bad) > 0 || !"B" %in% unlist(x$variables)) {
+      stop("`variables` of `taper_custom` must say which variable of the ",
+        "model is \"B\", the taper parameter, and which are \"D\", \"HOM\" ",
+        "or \"WD\", e.g. {b: \"B\", dbh_cm: \"D\", hom_m: \"HOM\"}")
+    }
+    eq <- brmsEquation(fit, variables = x$variables, response = "B", 
+      what = "taper model")
+    formula <- if (eq$link == "log") call("exp", eq$expr) else eq$expr
+    par <- colMeans(eq$parameters[, setdiff(names(eq$parameters), "sigma"), 
+      drop = FALSE])
+    how <- paste0(", the posterior mean of the parameters of a model fitted ",
+      "with brms")
+  } else {
+    if (length(x$formula) != 1 || !is.character(x$formula)) {
+      stop("`formula` of `taper_custom` must be a string, e.g. ",
+        "\"a + b1 * log(D) + b2 * log(HOM)\"")
+    }
+    par <- unlist(x$parameters)
+    if (!is.numeric(par) || is.null(names(par)) || any(names(par) == "") || 
+      anyNA(par)) {
+      stop("`parameters` of `taper_custom` must be named numbers, e.g. ",
+        "{a: 0.151, b1: -0.025, b2: -0.02}")
+    }
+    formula <- str2lang(x$formula)
+  }
+
+  if (any(names(par) %in% vars)) {
+    stop("`parameters` of `taper_custom` can't be named: ", 
+      paste(vars, collapse = ", "))
+  }
+  vars_unknown <- setdiff(all.vars(formula), c(vars, names(par)))
+  if (length(vars_unknown) > 0) {
+    stop("`taper_custom` uses variables which are not `D`, `HOM`, `WD`, ",
+      "`SP`, or in `parameters`: ", paste(vars_unknown, collapse = ", "),
+      if (!is.null(x$model)) ". Name them in `variables`")
+  }
+  out <- list(
+    formula = formula,
+    parameters = as.list(par),
+    reference = if (is.null(x$reference)) "" else as.character(x$reference),
+    variables = intersect(vars, all.vars(formula)),
+    how = how)
+  # Check the formula can be evaluated
+  b <- tryCatch(
+    taperB(c(20, 100), c(2, 5), "custom", wd = c(0.6, 0.6), custom = out),
+    error = function(e) {
+      stop("`taper_custom` can't be evaluated: ", conditionMessage(e), 
+        call. = FALSE)
+    })
+  if (any(!is.finite(b))) {
+    stop("`taper_custom` must give a finite taper parameter for D = 20 and ",
+      "100 cm, HOM = 2 and 5 m, WD = 0.6 g cm-3")
+  }
+  if (all(b == 0)) {
+    warning("`taper_custom` gives a taper parameter of 0 or less for D = 20 ",
+      "and 100 cm, HOM = 2 and 5 m, so diameters would not be corrected. ",
+      "Check the signs of `parameters`")
+  }
+  out
 }
 
 #' Use taper-corrected diameters to estimate AGB
@@ -1581,7 +1717,7 @@ heightBayes <- function(D, H, method, n_sim = 1000, seed = 42, rhat_max = 1.05,
 
   if (!mod$converged && must_converge) {
     stop("Bayesian height-diameter model (", method, ") did not converge, ",
-      "maximum Rhat ", round(mod$rhat_max, 3), ". Set `height_model` to ",
+      "maximum Rhat ", round(mod$rhat_max, 3), ". Set `height_field` to ",
       "another form of model, e.g. \"log2\", in param.yaml", call. = FALSE)
   }
   if (mod$n_draw < n_sim) {

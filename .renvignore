@@ -6,3 +6,6 @@
 
 # Un-ignore (include) .R files located in sites directory 
 !/sites/
+
+# Un-ignore (include) the Shiny app, so that its packages are in renv.lock
+!/app/

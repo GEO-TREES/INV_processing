@@ -1,6 +1,6 @@
 # Summarise stem data within quadrats
 # John L. Godlee (johngodlee@gmail.com)
-# Last updated: 2026-10-26
+# Last updated: 2026-12-03
 
 # Ensure plot IDs are character class
 quad_poly$plot_id <- as.character(quad_poly$plot_id)
@@ -28,13 +28,13 @@ quad_summ_pre <- stem_summ %>%
     ba_m2_sum = sum(ba_m2, na.rm = TRUE),
     volume_m3_sum = sum(volume_m3, na.rm = TRUE),
     diam_cm_mean = mean(diam_cm, na.rm = TRUE),
-    diam_cm_max = max(diam_cm, na.rm = TRUE),
+    diam_cm_max = maxNA(diam_cm),
     diam_cm_q80 = quantile(diam_cm, 0.8, na.rm = TRUE),
     diam_cm_q90 = quantile(diam_cm, 0.9, na.rm = TRUE),
     diam_cm_q95 = quantile(diam_cm, 0.95, na.rm = TRUE),
     height_m_pred_mean = mean(height_m_pred, na.rm = TRUE),
-    height_m_pred_max_rse = height_m_pred_rse[which(height_m_pred == max(height_m_pred, na.rm = TRUE))][1],
-    height_m_pred_max = max(height_m_pred, na.rm = TRUE),
+    height_m_pred_max_rse = height_m_pred_rse[which(height_m_pred == maxNA(height_m_pred))][1],
+    height_m_pred_max = maxNA(height_m_pred),
     height_m_pred_q80 = quantile(height_m_pred, 0.8, na.rm = TRUE),
     height_m_pred_q90 = quantile(height_m_pred, 0.9, na.rm = TRUE),
     height_m_pred_q95 = quantile(height_m_pred, 0.95, na.rm = TRUE),
@@ -53,7 +53,7 @@ quad_summ_pre <- stem_summ %>%
     across(
       .cols = where(~inherits(.x, "units")), 
       .fns = as.vector),
-    # max() of only NAs returns -Inf
+    # Other summaries of only NAs, e.g. quantile(), are NA, and mean() is NaN
     across(
       .cols = where(is.numeric), 
       .fns = ~replace(.x, is.infinite(.x), NA_real_))) 

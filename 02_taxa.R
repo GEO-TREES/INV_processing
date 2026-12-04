@@ -11,6 +11,15 @@
 # `runSite(batch = TRUE)` in ./run.R) they are left unmatched and are not saved to the cache, so
 # they can be resolved in a later interactive run.
 
+# Without an internet connection, `options(inv.offline = TRUE)` matches names
+# from the cache only: World Flora Online is not queried, and names which are
+# not in the cache are left unmatched.
+
+# World Flora Online does not always answer. A query which fails is tried
+# three times, then the step stops. With `options(inv.wfo_fail = "skip")`,
+# set by the app, the step carries on instead, with a warning, as it does
+# without an internet connection.
+
 # Prompt the user only in interactive sessions
 taxa_interactive <- interactive() && !isTRUE(getOption("inv.batch"))
 
@@ -20,28 +29,116 @@ taxon_vec <- sort(unique(c(
   wd$taxon_name,
   height$taxon_name)))
 
+# Names which the user has resolved in the optional taxon table take the 
+# place of `taxon_name`: where the table gives the genus of a name, its genus 
+# and species are used, see `taxonResolve()` in ./func.R. `taxon_name` is not
+# changed in the stem table. `taxon_method` is what is done with these names:
+# "wfo" - they are matched to World Flora Online, like other names. Those
+#   which are not matched are used as they are in the table
+# "table" - they are used as they are in the table, and are not matched to
+#   World Flora Online
+# Names which the table does not resolve are matched from `taxon_name`
+taxon_res <- taxonResolve(taxon, taxon_vec)
+taxon_tab <- !is.na(taxon_res$name)
+taxon_submit <- ifelse(taxon_tab, taxon_res$name, taxon_vec)
+taxon_wfo <- !(taxon_tab & param$taxon_method == "table")
+if (any(taxon_tab)) {
+  message(sum(taxon_tab), " of ", length(taxon_vec), 
+    " taxonomic names are resolved in the taxon table, and ",
+    if (param$taxon_method == "table") "used as they are in the table" 
+    else "matched to World Flora Online from the table")
+}
+
 # Match names in chunks, saving the cache after each chunk so that choices
 # are kept if interactive matching is interrupted
 chunk_size <- 25
-taxon_chunks <- split(taxon_vec, ceiling(seq_along(taxon_vec) / chunk_size))
+taxon_match <- sort(unique(taxon_submit[taxon_wfo]))
+taxon_chunks <- split(taxon_match, ceiling(seq_along(taxon_match) / chunk_size))
 taxa_list <- list()
-for (i in seq_along(taxon_chunks)) {
-  taxa_list[[i]] <- correctTaxo(
-    genus = taxon_chunks[[i]],
+taxa_api <- !isTRUE(getOption("inv.offline"))
+wfoMatch <- function(x, api) {
+  correctTaxo(
+    genus = x,
     species = NULL,
     interactive = taxa_interactive,
     preferAccepted = TRUE,
     preferFuzzy = FALSE,
     sub_pattern = subPattern(),
     useCache = TRUE,
-    useAPI = TRUE,
+    useAPI = api,
     capacity = 60,
     fill_time_s = 1,
     timeout = 60)
+}
+for (i in seq_along(taxon_chunks)) {
+  message("Matching taxonomic names: ", i, " / ", length(taxon_chunks))
+  res <- NULL
+  if (taxa_api) {
+    # World Flora Online does not always answer: try three times
+    for (j in 1:3) {
+      res <- tryCatch(wfoMatch(taxon_chunks[[i]], TRUE), error = function(e) e)
+      if (!inherits(res, "error")) {
+        break
+      }
+      message("World Flora Online did not answer (", conditionMessage(res),
+        "), attempt ", j, " of 3")
+      Sys.sleep(getOption("inv.wfo_wait", 5))
+    }
+    if (inherits(res, "error")) {
+      if (!identical(getOption("inv.wfo_fail"), "skip")) {
+        stop("World Flora Online could not be reached: ", conditionMessage(res),
+          "\nNames which were matched so far are kept. Try again later, or set ",
+          "`options(inv.offline = TRUE)` to use only names which were matched before.")
+      }
+      # `options(inv.wfo_fail = "skip")`, set by the app: carry on with the
+      # names which were matched before, the others are left unmatched
+      warning("World Flora Online could not be reached (", conditionMessage(res),
+        "). Names which were not matched before are left unmatched. ",
+        "Run this step again later to match them.", call. = FALSE)
+      taxa_api <- FALSE
+      res <- NULL
+    }
+  }
+  if (is.null(res)) {
+    res <- wfoMatch(taxon_chunks[[i]], FALSE)
+  }
+  taxa_list[[i]] <- res
 
   wfoCacheWrite(wfo_path, rm_empty = !taxa_interactive)
 }
-taxa <- bind_rows(taxa_list)
+taxa_match <- bind_rows(taxa_list)
+
+# One row per name in the data, with the match of the name which took its 
+# place, if any
+taxa <- data.frame(nameOriginal = taxon_vec, stringsAsFactors = FALSE)
+for (i in c("nameSubmitted", "nameMatched", "nameAccepted", "familyAccepted", 
+  "genusAccepted", "speciesAccepted", "authorAccepted")) {
+  taxa[[i]] <- if (nrow(taxa_match) > 0) {
+    as.character(taxa_match[[i]])[match(taxon_submit, taxa_match$nameOriginal)]
+  } else {
+    NA_character_
+  }
+}
+taxa$nameModified <- if (nrow(taxa_match) > 0) {
+  as.logical(taxa_match$nameModified)[match(taxon_submit, taxa_match$nameOriginal)]
+} else {
+  NA
+}
+taxa$nameSubmitted[!taxon_wfo] <- NA_character_
+
+# Names of the taxon table which are not matched to World Flora Online, 
+# either by choice or because no match was found, are used as they are
+taxon_given <- taxon_tab & is.na(taxa$nameAccepted)
+taxa$nameMatched[taxon_given] <- taxon_res$name[taxon_given]
+taxa$nameAccepted[taxon_given] <- taxon_res$name[taxon_given]
+taxa$familyAccepted[taxon_given] <- taxon_res$family[taxon_given]
+taxa$genusAccepted[taxon_given] <- taxon_res$genus[taxon_given]
+taxa$speciesAccepted[taxon_given] <- taxon_res$species[taxon_given]
+taxa$nameModified[taxon_given] <- taxon_vec[taxon_given] != taxon_res$name[taxon_given]
+if (any(taxon_given & taxon_wfo)) {
+  message(sum(taxon_given & taxon_wfo), " names of the taxon table were not ",
+    "matched to World Flora Online, and are used as they are in the table")
+}
 
 # Fill the family of names without a matched family, e.g. stems identified
 # only to family, from the optional taxon table, so that wood density can be
@@ -53,14 +150,17 @@ if (!is.null(taxon)) {
   message("Family filled from taxon table for ", sum(family_fill), " names")
 }
 
-# Create table of names which were changed or not matched, for review
-taxa_method <- vapply(taxa$nameSubmitted, function(x) {
-  m <- BIOMASS::getWFOCache()[[x]]$method
-  if (is.null(m) || is.na(x)) NA_character_ else m
-}, character(1), USE.NAMES = FALSE)
-
 # Names are compared ignoring case and repeated whitespace
 nameStd <- function(x) tolower(trimws(gsub("\\s+", " ", x)))
+
+# Create table of names which were changed or not matched, for review.
+# `method` is how the name was matched, "TABLE" if it is used as it is in the
+# taxon table
+taxa_method <- vapply(taxa$nameSubmitted, function(x) {
+  m <- if (is.na(x)) NULL else BIOMASS::getWFOCache()[[x]]$method
+  if (is.null(m)) NA_character_ else m
+}, character(1), USE.NAMES = FALSE)
+taxa_method[taxon_given] <- "TABLE"
 
 taxa_review <- taxa %>%
   mutate(
@@ -70,7 +170,7 @@ taxa_review <- taxa %>%
   filter(
     !is.na(nameOriginal), nameOriginal != "",
     is.na(nameAccepted) | nameStd(nameOriginal) != nameStd(nameAccepted)) %>%
-  dplyr::select(nameOriginal, nameAccepted, familyAccepted, method, n_stem) %>%
+  dplyr::select(nameOriginal, nameMatched, nameAccepted, familyAccepted, method, n_stem) %>%
   arrange(is.na(nameAccepted), desc(n_stem))
 
 message(

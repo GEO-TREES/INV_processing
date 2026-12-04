@@ -418,6 +418,36 @@ test_that("cornerErrorSD() estimates the error of GNSS points from the polygon f
   expect_equal(out2$plots$n_point[1], 3)
 })
 
+test_that("cornerRmsSD() estimates the error of GNSS points from the receiver RMS", {
+  pt <- data.frame(
+    plot_id = rep(c("A", "B", "C"), each = 4),
+    x_rel_m = rep(c(0, 0, 100, 100), 3), y_rel_m = rep(c(0, 100, 100, 0), 3),
+    rover_easting_utm_m = 1:12, rover_northing_utm_m = 1:12,
+    corner = rep(c(TRUE, TRUE, TRUE, FALSE), 3),
+    rover_easting_rms_m = c(rep(0.3, 4), 1, 1, 1, 5, rep(NA, 4)),
+    rover_northing_rms_m = c(rep(0.4, 4), 1, 1, 1, 5, rep(NA, 4)))
+  out <- cornerRmsSD(pt, c("A", "B", "C"), "procrustes")
+  # Quadratic mean of easting and northing RMS
+  expect_equal(out$plots$rms_sd_m[1], sqrt((0.3^2 + 0.4^2) / 2))
+  expect_equal(out$plots$rms_sd_m[2], sqrt((3 + 25) / 4))
+  expect_equal(out$plots$n_rms, c(4, 4, 0))
+  # Plots without RMS use the SD over all points of the site
+  expect_true(is.na(out$plots$rms_sd_m[3]))
+  expect_equal(out$plots$corner_sd_m[3], out$sd)
+  expect_equal(out$sd, sqrt(mean(c(rep((0.3^2 + 0.4^2) / 2, 4), 1, 1, 1, 25))))
+  # "exact" uses corner points only
+  ex <- cornerRmsSD(pt, c("A", "B", "C"), "exact")
+  expect_equal(ex$plots$rms_sd_m[2], 1)
+  # Outliers are not used
+  ol <- cornerRmsSD(pt, c("A", "B", "C"), "procrustes", 
+    outliers = data.frame(plot_ID = "B", x_proj = 8, y_proj = 8))
+  expect_equal(ol$plots$rms_sd_m[2], 1)
+  # No RMS columns, or no values
+  none <- cornerRmsSD(pt[, 1:6], c("A", "B", "C"), "procrustes")
+  expect_true(is.na(none$sd))
+  expect_true(all(is.na(none$plots$corner_sd_m)))
+})
+
 test_that("quadAreaSimu() gives the area of each quadrat in each simulation", {
   sq <- function(id, x0, s) data.frame(subplot_ID = id, x_proj = x0 + c(0, 0, s, s), y_proj = c(0, s, s, 0))
   simu <- list(rbind(sq("a", 0, 50), sq("b", 50, 50)), rbind(sq("a", 0, 40), sq("b", 50, 100)))

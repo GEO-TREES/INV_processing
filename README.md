@@ -39,7 +39,7 @@ In the root directory there are additional scripts which process data from any s
 * `./05_agb_stem.R` - estimate above-ground woody biomass for each stem measurement. If `stem_allometry` is `true`, stems use the allometry given in `agb_allometry` in the stem table, e.g. `"goodman2013"` for palms, see `agb_allometries` in `./func.R`. The optional `agb_method` follows `height_method`: with `"regional"` (default) trees use Chave et al. (2014), and with `"custom"` all trees without their own allometry use the one in `agb_custom`: either an equation (`formula`, `parameters`, `sigma`, `link`; with `link: "log"` the formula gives the median AGB, so coefficients which already include the correction exp(sigma^2 / 2) must be given without it), or a model fitted with `brms` and saved as an `.rds` file (`model`, `variables`), both with `units` and `reference`, see `agbCustom()` and `agbAllomBrms()` in `./func.R`. For a `brms` model, each Monte Carlo simulation in `./08_agb_mc.R` uses one posterior draw of its parameters for all trees, so the uncertainty in its parameters is propagated. An equation with one set of `parameters` propagates only its residual error; give `draws`, a `.csv` file of sets of parameter values, or `vcov`, the covariance matrix of the estimates, to propagate the uncertainty in its coefficients too. Allometries for individual stems can also be defined in `param.yaml`, in `stem_allometry_custom`, a named list in the format of `agb_custom`
 * `./06_record_fil.R` - select stems used to estimate AGB, and AGB density. Run after `./01_fmt.R`, so that the selection is made once and used by every other step. Stems used to estimate AGB density must be alive and standing, and not broken below the POM. Dead stems and fallen stems with a diameter measurement have their own AGB estimates, as for living, standing stems, i.e. with no reduction for lost branches, leaves or decayed wood, but are not included in AGB density. Stems below the minimum diameter threshold of a plot, and stems of growth forms in the optional `growth_form_exclude`, e.g. strangler figs, have their own AGB estimates, but are not part of multi-stemmed trees, and are not included in AGB density
 * `./07_quad.R` - fit plot polygons and create quadrats in each plot. By default the quadrat grid is centred in each plot, so where the plot dimensions are not a multiple of the quadrat dimensions, equal strips along opposite edges of the plot are left out, up to `quad_grid_tol` of the plot area. The alignment can be changed with the optional `quad_origin` in `param.yaml`
-* `./08_agb_mc.R` - AGB Monte-Carlo error propagation. If the optional `corner_error` in `param.yaml` is `"residual"` or a standard deviation in m, the error of the GNSS coordinates of plot corners is propagated to quadrat area: `./07_quad.R` shifts each plot corner by a random error in each simulation with `BIOMASS::divide_plot(sd_coord = )`, and the AGB of each quadrat is divided by its area in that simulation. With `"residual"` the standard deviation is estimated from the residuals of the GNSS points around the fitted plot polygons, pooled across the plots of the site, see `cornerErrorSD()` in `./func.R`. Optionally (`crown_method: "custom"`), quadrat AGB density is also estimated with the AGB of each tree spread over its crown, a circle with area from the crown area allometry in `crown_custom`, with its residual error, in the same simulations. Crowns crossing a quadrat edge are split among quadrats, and crowns outside the quadrat grid are folded back into the grid, so plot AGB density is unchanged
+* `./08_agb_mc.R` - AGB Monte-Carlo error propagation. If the optional `corner_error` in `param.yaml` is `"residual"`, `"rms"` or a standard deviation in m, the error of the GNSS coordinates of plot corners is propagated to quadrat area: `./07_quad.R` shifts each plot corner by a random error in each simulation with `BIOMASS::divide_plot(sd_coord = )`, and the AGB of each quadrat is divided by its area in that simulation. With `"residual"` the standard deviation is estimated from the residuals of the GNSS points around the fitted plot polygons, pooled across the plots of the site, see `cornerErrorSD()` in `./func.R`. With `"rms"` it is estimated for each plot from the RMS errors reported by the GNSS receiver for its points, `rover_easting_rms_m` and `rover_northing_rms_m` in the point table, see `cornerRmsSD()` in `./func.R`. Either way it is the SD of a single GNSS point, applied to each fitted corner, so it overestimates the error of corners fitted from repeated measurements. Optionally (`crown_method: "custom"`), quadrat AGB density is also estimated with the AGB of each tree spread over its crown, a circle with area from the crown area allometry in `crown_custom`, with its residual error, in the same simulations. Crowns crossing a quadrat edge are split among quadrats, and crowns outside the quadrat grid are folded back into the grid, so plot AGB density is unchanged
 * `./09_stem_summ.R` - create master stem measurement table
 * `./10_quad_summ.R` - summarise quadrat measurements
 * `./11_brm.R` - Create L1, L2 and L3 datasets
@@ -53,9 +53,10 @@ In the root directory there are additional scripts which process data from any s
 
 Other directories:
 
+* `./app/` - Shiny app which guides a user through the workflow, see [Shiny app](#shiny-app)
 * `./templates/` - column definitions and templates for L0 data files and `param.yaml`
 * `./network_conv/` - template scripts to convert data exported from ForestGEO, ForestPlots, and SEOSAW into L0 data files. To use one for a new site, copy it to `./sites/<SITE>/<ACQUISITION>/01_fmt.R` and check every line marked `TODO`
-* `./tests/` - tests for functions in `./func.R` and `./run.R`, including a run of the whole pipeline on example data
+* `./tests/` - tests for functions in `./func.R` and `./run.R`, including runs of the whole pipeline on example data and on simulated sites, see [Tests](#tests)
 * `./vignettes/` - documentation, see [Documentation](#documentation)
 
 Key outputs from each site include:
@@ -111,6 +112,27 @@ runs <- runSiteAll(sites = c("Bicuar", "Amacayacu"))
 `runSite()` does not prompt, and writes nothing to the global environment, so it can be used in scripts and scheduled jobs. It returns the parameters, the directories of the L1, L2 and L3 datasets, and the run time of each step. `runSiteAll()` carries on if one run fails, and returns a table with the status and error message of each run.
 
 Each step is a script, run in its own environment with the parameters, the functions in `./func.R`, its output directory `outdir`, and the files it reads from earlier steps, which are listed in `stepInputs()` in `./run.R`. A step can't use an object created by another step unless it is written to file.
+
+## Shiny app
+
+`./app/` contains a Shiny app which guides a user through the workflow step by step, creating a `param.yaml` file based on the choices made by the user. It is meant for a site with tables already in the GEO-TREES L0 format, see `./templates/`. Run it from the repository root, in an R session:
+
+```r
+shiny::runApp("./app")
+```
+
+The app needs the `shiny`, `bslib`, `callr` and `zip` packages, as well as the packages of the pipeline. They are in `renv.lock`, so `renv::restore()` installs them, see [Environment](#environment).
+
+In the app:
+
+* The L0 tables are uploaded as .csv files on the first page, or the example data of the worked example are used. The tables are checked as they are uploaded, and saved to `raw_dir`. An existing `param.yaml` can be uploaded to fill in every page. Entries of the file which are not valid are listed and not used.
+* Each following page holds the choices of one step: stem selection, taxonomy, wood density, height, biomass allometry, plots and quadrats, and uncertainty. Every input has a help text. Most choices show what they do to the uploaded tables as they are made, e.g. the number of stems without a diameter, or a figure of the height-diameter model over the height measurements, before anything is run.
+* The button of each page runs its step, and the steps before it which have not been run with the current choices, with `runSite()`, then shows the figures and tables which check its results. Taxonomic names left unmatched by World Flora Online can be matched by hand on the Taxonomy page.
+* Published height-diameter models, taper models, AGB allometries and crown area allometries are typed as a formula with its parameters, or uploaded as a model fitted with `brms`.
+
+The app writes the same files as a site processed without it: `./sites/<SITE>/<ACQUISITION>/<VERSION>/param.yaml`, and a format script `./sites/<SITE>/<ACQUISITION>/01_fmt.R` which calls `appFmt()` in `./app/fmt.R` to tidy and check the uploaded tables. An acquisition set up in the app can therefore be run again later with `runSite()` or from the command line, with the same results. The app does not replace a format script which was written by hand.
+
+See `./app/README.md` for details of each page and of the files of the app.
 
 ## Documentation
 
@@ -205,6 +227,42 @@ testthat::test_dir("./tests")
 ```
 
 `./tests/test_runSite.R` runs the whole pipeline on the example data of the worked example, one 25 ha plot with 5000 stems, with the format script and parameters in `./tests/fixture/`, and checks the L1, L2 and L3 datasets. It takes about one minute. Set the environment variable `INV_TEST_SKIP_RUN` to skip it.
+
+`./tests/test_param.R` checks that `./00_param.R` accepts every valid value of each parameter in `param.yaml`, and rejects invalid values with a message naming the parameter.
+
+`./tests/test_app.R` checks the functions of the Shiny app which build and check `param.yaml` and format uploaded tables, and that an acquisition set up as the app does runs with `runSite()`. The app itself is not started.
+
+### Simulated sites
+
+`./tests/sim/` simulates sites to test the pipeline on edge cases and on every option of `param.yaml`:
+
+* `./tests/sim/simSite.R` - `simSite()` simulates the L0 tables of an acquisition, in the format of `./templates/`. By default it gives a clean site of two 1 ha plots. Its arguments add the problems found in real data, e.g. dead, fallen, broken and missing stems, stems without a diameter, code, coordinates or name, multi-stemmed trees, palms and lianas, repeat measurements of a stem, stems outside plots, plots without stems, plot dimensions which are not a multiple of the quadrat dimensions, rotated plots, plots in two UTM zones, repeated and outlying GNSS points, distorted plot corners, field subplots which are missing or wrong, and the optional tables. `simSiteWrite()` writes a simulated site to a directory, laid out as a real site, with a format script, `./tests/sim/01_fmt.R`, and a `param.yaml`. Taxonomic names come from the WFO cache of the worked example, so name matching does not need the WFO API.
+* `./tests/sim/scenarios.R` - scenarios, each a simulated site with some parameters, e.g. `messy_stems`, `quad_offset`, `corner_error_rms`, `diam_error_field_large`, `crown`. Every run is checked for properties all runs must have, e.g. no missing quadrat AGB density, ordered 95% intervals, stems used to estimate AGB density are a subset of stems with AGB, every simulation of every quadrat is present, crown allocation doesn't change plot AGB, every figure listed in `figures.csv` exists. Each scenario adds its own checks, e.g. the number of quadrats, or that stems with a diameter are imputed. Warnings are checked strictly: a run may only give the warnings its scenario expects, so new warnings are noticed. Some scenarios check that the pipeline stops with a clear error, e.g. `corner_error: "rms"` without RMS errors.
+* `./tests/test_scenarios.R` - runs every scenario as a test, with 50 simulations in AGB error propagation, about 10 seconds each. Set `INV_TEST_SCENARIOS` to a comma-separated list of scenarios to run only those, `INV_TEST_BRMS` to also run scenarios which fit models with brms, or `INV_TEST_SKIP_RUN` to skip them all.
+* `./tests/test_simSite.R` - checks that the simulated tables pass `colCheck()` and `valCheck()`, and that each argument of `simSite()` adds the edge case it describes.
+* `./tests/sim/run_scenarios.R` - runs scenarios outside the tests, keeping the simulated data and all outputs in `./dat/sim/<SCENARIO>/`, to look at the figures and tables, and writes a table of results to `./dat/sim/scenario_results.csv`. With `--site`, it runs a real site with each variant of its parameters in `site_variants` in `./tests/sim/scenarios.R`, e.g. each `polygon_method`, `corner_error`, `crown_method`, and checks each run in the same way. The raw data of the site are linked, not copied or changed, and its WFO cache is copied.
+
+* `./tests/sim/complex_example.R` - writes one simulated site which uses as many options of `param.yaml` and as much auxiliary data as possible, to `./dat/sim/complex/`, with tables as a user of the Shiny app might give them, and files which the app should refuse. `--run` runs the pipeline on it, and `--brms` gives two of its allometries as models fitted with `brms`. See the top of the script.
+
+```bash
+Rscript tests/sim/run_scenarios.R --list
+```
+
+```bash
+Rscript tests/sim/run_scenarios.R baseline messy_stems crown
+```
+
+```bash
+Rscript tests/sim/run_scenarios.R --all
+```
+
+```bash
+Rscript tests/sim/run_scenarios.R --site=./sites/Bicuar/2024/v1/param.yaml --all
+```
+
+The number of simulations in AGB error propagation can be lowered with `options(inv.nsim = )`, or `--nsim` of `./tests/sim/run_scenarios.R`, only to run tests faster. `runSite()` gives a message when it is set.
+
+To add a scenario, add an item to `scenarios` in `./tests/sim/scenarios.R`, with the arguments of `simSite()` which simulate the edge case, the parameters, the warnings it should give, and its own checks. If the edge case can't be simulated yet, add an argument to `simSite()`, and a test of it to `./tests/test_simSite.R`.
 
 ## Reproducibility
 

@@ -482,6 +482,63 @@ dupMatch <- function(x, stem) {
   }, integer(1))
 }
 
+#' Pair repeat diameter measurements with their original measurements
+#'
+#' Repeat measurements are matched to stem records with `dupMatch()`. Pairs 
+#' of a stem which is not in the stem table, without an original diameter, 
+#' at a different POM, more than one year apart, or with a very large 
+#' difference, are not used to estimate diameter measurement error
+#'
+#' @param x repeat diameter measurements table, see 
+#'     ./templates/stem_dup_cols.csv
+#' @param stem stem measurement table
+#' @param max_diff_cm maximum difference between the original and the repeat
+#'     measurement. Larger differences are treated as data errors, e.g. a 
+#'     misplaced decimal point, which should be corrected in the raw data 
+#'     rather than propagated as measurement error
+#'
+#' @return dataframe with a row for each row of `x`: the repeat measurement
+#'     (`record_id_dup`, `diam_cm_dup`, `pom_m_dup`, `measurement_date_dup`),
+#'     the original measurement, and `status`, "used" or the reason the pair
+#'     is excluded
+#'
+dupPairs <- function(x, stem, max_diff_cm = 20) {
+  i <- dupMatch(x, stem)
+  out <- data.frame(
+    record_id_dup = x$record_id,
+    plot_id = x$plot_id,
+    stem_id = x$stem_id,
+    record_id = stem$record_id[i],
+    tree_id = stem$tree_id[i],
+    diam_cm = stem$diam_cm[i],
+    pom_m = stem$pom_m[i],
+    measurement_date = stem$measurement_date[i],
+    diam_cm_dup = x$diam_cm,
+    pom_m_dup = x$pom_m,
+    measurement_date_dup = x$measurement_date,
+    stringsAsFactors = FALSE)
+  if ("team" %in% names(x)) {
+    out$team <- x$team
+  }
+  # The first reason which applies
+  is_true <- function(y) !is.na(y) & y
+  status <- rep("used", nrow(out))
+  set <- function(cond, value) {
+    status[status == "used" & is_true(cond)] <<- value
+  }
+  set(is.na(i), "excluded: stem not found")
+  set(is.na(out$diam_cm), "excluded: no original diameter")
+  set(abs(out$pom_m - out$pom_m_dup) > 0.05, "excluded: different POM")
+  set(abs(out$measurement_date - out$measurement_date_dup) > 1,
+    "excluded: more than one year apart")
+  set(abs(out$diam_cm - out$diam_cm_dup) > max_diff_cm, 
+    "excluded: likely data error")
+  # A pair without a repeat diameter can't be used either
+  set(is.na(out$diam_cm_dup), "excluded: no repeat diameter")
+  out$status <- status
+  out
+}
+
 #' Check repeat diameter measurement table values
 #'
 #' Runs various checks on the values in repeat diameter measurement table
@@ -1762,20 +1819,61 @@ heightPredict <- function(D, model, chunk = 2000) {
 
 #' Crown area allometry from param.yaml
 #'
-#' @param x `crown_custom` from param.yaml: a list with `formula`, a string
+#' @param x `crown_custom` from param.yaml, a list in one of two forms, as
+#'     `height_custom`. Either an equation: `formula`, a string
 #'     giving crown area (m2) as a function of diameter `D` (cm), e.g.
 #'     "a * D^b", `parameters`, a named list of parameter values, `sigma`,
 #'     the residual standard deviation, `link`, "log" if the residual error
 #'     is log-normal and `formula` gives the median crown area, or
-#'     "identity", and `reference`
+#'     "identity". Or a model fitted with brms: `model`, the path of an .rds
+#'     file of the model, and `variables`, which says what each variable of
+#'     the model is, as expressions of `CA`, crown area (m2), and `D`, e.g.
+#'     `list(crown_area_m2 = "CA", dbh = "D")`, see `brmsEquation()`. Both
+#'     can have a `reference`
+#' @param n_draw maximum number of posterior draws kept from a model
+#'
+#' @details An equation propagates only its residual error. A model fitted
+#' with brms also propagates the uncertainty in its parameters: each Monte
+#' Carlo simulation uses one posterior draw for all trees, see `crownArea()`.
 #'
 #' @return list with `formula` (an expression), `parameters`, `sigma`, `link`
-#'     and `reference`, used by `crownArea()`
+#'     and `reference`, used by `crownArea()`. With a model fitted with brms,
+#'     `parameters` and `sigma` are posterior medians, and `draws` is a data
+#'     frame of posterior draws of the parameters and `sigma`
 #'
-crownCustom <- function(x) {
+crownCustom <- function(x, n_draw = 1000) {
+  if (!is.null(x$model)) {
+    if (!file.exists(x$model)) {
+      stop("`model` in `crown_custom` not found: ", x$model)
+    }
+    eq <- brmsEquation(readRDS(x$model), x$variables, response = "CA",
+      what = "crown area allometry", n_draw = n_draw)
+    unknown <- setdiff(all.vars(eq$expr), c("D", names(eq$parameters)))
+    if (length(unknown) > 0) {
+      stop("The brms crown area allometry must predict crown area (CA) from ",
+        "diameter (D) only, see `variables`. Other variables: ",
+        paste(unknown, collapse = ", "))
+    }
+    par_name <- setdiff(names(eq$parameters), "sigma")
+    out <- list(
+      # `crownArea()` takes the median crown area on the natural scale
+      formula = if (eq$link == "log") bquote(exp(.(eq$expr))) else eq$expr,
+      parameters = lapply(eq$parameters[par_name], median),
+      sigma = median(eq$parameters$sigma),
+      link = eq$link,
+      reference = paste0(
+        if (is.null(x$reference)) "crown area allometry" else x$reference,
+        ", fitted with brms"),
+      draws = eq$parameters)
+    ca <- crownArea(out, c(10, 50))
+    if (any(!is.finite(ca)) || any(ca <= 0)) {
+      stop("`crown_custom` must give a positive crown area for D = 10 and 50 cm")
+    }
+    return(out)
+  }
   if (is.null(x$formula) || is.null(x$parameters) || is.null(x$sigma)) {
-    stop("`crown_custom` must give the crown area allometry's `formula`, ",
-      "`parameters` and `sigma`")
+    stop("`crown_custom` must give either `model`, or the crown area ",
+      "allometry's `formula`, `parameters` and `sigma`")
   }
   if (!all(vapply(x$parameters, is.numeric, logical(1))) ||
     is.null(names(unlist(x$parameters)))) {
@@ -1815,12 +1913,23 @@ crownCustom <- function(x) {
 #' @param D diameter (cm)
 #' @param z standard normal residual draws, the same length as `D`, or 0 for
 #'     the median crown area with a log link
+#' @param sim number of the Monte Carlo simulation, which chooses the
+#'     posterior draw of the parameters of a model fitted with brms, recycled
+#'     if there are fewer draws than simulations. NULL, the default, uses
+#'     `parameters` and `sigma`, the posterior medians of such a model
 #'
 #' @return vector of crown area (m2), at least 0
 #'
-crownArea <- function(model, D, z = 0) {
-  ca <- eval(model$formula, c(list(D = D), model$parameters))
-  ca <- if (model$link == "log") ca * exp(model$sigma * z) else ca + model$sigma * z
+crownArea <- function(model, D, z = 0, sim = NULL) {
+  par <- model$parameters
+  sigma <- model$sigma
+  if (!is.null(sim) && !is.null(model$draws)) {
+    i <- (sim - 1) %% nrow(model$draws) + 1
+    par <- as.list(model$draws[i, setdiff(names(model$draws), "sigma"), drop = FALSE])
+    sigma <- model$draws$sigma[i]
+  }
+  ca <- eval(model$formula, c(list(D = D), par), baseenv())
+  ca <- if (model$link == "log") ca * exp(sigma * z) else ca + sigma * z
   pmax(ca, 0)
 }
 
@@ -2268,6 +2377,39 @@ wfoCacheWrite <- function(path, rm_empty = FALSE, cache = BIOMASS::getWFOCache()
   invisible(df)
 }
 
+#' Names resolved by the user in the optional taxon table
+#'
+#' Where the taxon table gives the genus of a taxonomic name, the genus and
+#' species of the table take the place of the name, see ./02_taxa.R.
+#'
+#' @param taxon taxon table, with `taxon_name`, `taxon_family`, `taxon_genus`
+#'     and `taxon_species`, or NULL
+#' @param x vector of taxonomic names, as in `taxon_name` of the stem table
+#'
+#' @return data frame with one row per item of `x`: `name`, the genus and 
+#'     species of the taxon table, or the genus alone if it has no species, NA 
+#'     if the table does not give a genus for the name, and `family`, `genus` 
+#'     and `species` as in the table. If a name is in the table more than
+#'     once, its first row is used
+#'
+taxonResolve <- function(taxon, x) {
+  val <- function(col) {
+    if (is.null(taxon) || is.null(taxon[[col]])) {
+      return(rep(NA_character_, length(x)))
+    }
+    y <- trimws(as.character(taxon[[col]]))[match(x, taxon$taxon_name)]
+    y[!is.na(y) & y == ""] <- NA_character_
+    y
+  }
+  out <- data.frame(family = val("taxon_family"), genus = val("taxon_genus"), 
+    species = val("taxon_species"), stringsAsFactors = FALSE)
+  # A species without a genus can't be used
+  out$species[is.na(out$genus)] <- NA_character_
+  out$name <- ifelse(is.na(out$genus), NA_character_, 
+    ifelse(is.na(out$species), out$genus, paste(out$genus, out$species)))
+  out[, c("name", "family", "genus", "species")]
+}
+
 #' Read the World Flora Online name matching cache from a .csv file
 #'
 #' Reads a file written by `wfoCacheWrite()` and replaces the cache of
@@ -2316,6 +2458,31 @@ wfoCacheRead <- function(path, set = TRUE) {
   invisible(cache)
 }
 
+#' GNSS points used in the plot polygon fit
+#'
+#' @param pt plot points, see `cornerErrorSD()`
+#' @param method the polygon method, "exact", "affine" or "procrustes". 
+#'     "exact" uses corner points only
+#' @param outliers optional, `outliers` from BIOMASS::plotPolygonFit(), points
+#'     which were not used in the fit
+#'
+#' @return `pt`, without points with missing coordinates, outliers, and with
+#'     "exact", points which are not corners
+#'
+cornerFitPoints <- function(pt, method, outliers = NULL) {
+  pt <- pt[!is.na(pt$x_rel_m) & !is.na(pt$y_rel_m) & 
+    !is.na(pt$rover_easting_utm_m) & !is.na(pt$rover_northing_utm_m), ]
+  if (method == "exact") {
+    pt <- pt[pt$corner %in% TRUE, ]
+  }
+  if (!is.null(outliers) && nrow(outliers) > 0) {
+    key <- function(p, x, y) paste(p, round(x, 3), round(y, 3))
+    pt <- pt[!key(pt$plot_id, pt$rover_easting_utm_m, pt$rover_northing_utm_m) %in%
+      key(outliers$plot_ID, outliers$x_proj, outliers$y_proj), ]
+  }
+  pt
+}
+
 #' Standard deviation of GNSS error of plot points, from the plot polygon fit
 #'
 #' Estimates the standard deviation of the error of GNSS points, in each of
@@ -2347,17 +2514,7 @@ wfoCacheRead <- function(path, set = TRUE) {
 #'     plot
 #'
 cornerErrorSD <- function(pt, corner_coord, method, outliers = NULL) {
-  pt <- pt[!is.na(pt$x_rel_m) & !is.na(pt$y_rel_m) & 
-    !is.na(pt$rover_easting_utm_m) & !is.na(pt$rover_northing_utm_m), ]
-  # "exact" uses corner points only
-  if (method == "exact") {
-    pt <- pt[pt$corner %in% TRUE, ]
-  }
-  if (!is.null(outliers) && nrow(outliers) > 0) {
-    key <- function(p, x, y) paste(p, round(x, 3), round(y, 3))
-    pt <- pt[!key(pt$plot_id, pt$rover_easting_utm_m, pt$rover_northing_utm_m) %in%
-      key(outliers$plot_ID, outliers$x_proj, outliers$y_proj), ]
-  }
+  pt <- cornerFitPoints(pt, method, outliers)
   corner_coord <- as.data.frame(corner_coord)
   plots <- do.call(rbind, lapply(unique(as.character(corner_coord$plot_ID)), function(i) {
     cc <- corner_coord[corner_coord$plot_ID == i, ]
@@ -2387,6 +2544,51 @@ cornerErrorSD <- function(pt, corner_coord, method, outliers = NULL) {
   list(
     sd = if (any(ok)) sqrt(sum(plots$ssr_m2[ok]) / sum(plots$df[ok])) else NA_real_,
     plots = plots)
+}
+
+#' Standard deviation of GNSS error of plot points, from the receiver RMS
+#'
+#' Estimates the standard deviation of the error of GNSS points, in each of
+#' easting and northing, for each plot, from the RMS error reported by the 
+#' receiver for each point, `rover_easting_rms_m` and `rover_northing_rms_m`.
+#' The SD of a plot is the quadratic mean of the easting and northing RMS of 
+#' the points used in its polygon fit: all points, or corner points only with
+#' "exact", without outliers. Plots without RMS values use the quadratic mean 
+#' over all points of the site with RMS values.
+#'
+#' @param pt plot points, with `plot_id`, `x_rel_m`, `y_rel_m`, 
+#'     `rover_easting_utm_m`, `rover_northing_utm_m`, `corner`, and optionally 
+#'     `rover_easting_rms_m` and `rover_northing_rms_m`
+#' @param plot_id IDs of the plots
+#' @param method the polygon method, "exact", "affine" or "procrustes"
+#' @param outliers optional, `outliers` from BIOMASS::plotPolygonFit(), points
+#'     which were not used in the fit
+#'
+#' @return a list with `sd`, the SD over all points of the site with RMS 
+#'     values (m), NA if there are none, and `plots`, a data frame with the 
+#'     number of points with RMS values `n_rms`, their SD `rms_sd_m`, NA if
+#'     there are none, and `corner_sd_m`, the SD used for each plot
+#'
+cornerRmsSD <- function(pt, plot_id, method, outliers = NULL) {
+  pt <- cornerFitPoints(pt, method, outliers)
+  rms_e <- if ("rover_easting_rms_m" %in% names(pt)) pt$rover_easting_rms_m else NA_real_
+  rms_n <- if ("rover_northing_rms_m" %in% names(pt)) pt$rover_northing_rms_m else NA_real_
+  pt$rms_sq <- (as.numeric(rms_e)^2 + as.numeric(rms_n)^2) / 2
+  pt <- pt[!is.na(pt$rms_sq), ]
+  if (any(pt$rms_sq < 0)) {
+    stop("RMS errors of GNSS points must be >= 0")
+  }
+  plot_id <- as.character(plot_id)
+  plots <- data.frame(plot_id = plot_id,
+    n_rms = vapply(plot_id, function(i) sum(pt$plot_id == i), integer(1)),
+    rms_sd_m = vapply(plot_id, function(i) {
+      x <- pt$rms_sq[pt$plot_id == i]
+      if (length(x) == 0) NA_real_ else sqrt(mean(x))
+    }, numeric(1)))
+  rownames(plots) <- NULL
+  sd_site <- if (nrow(pt) > 0) sqrt(mean(pt$rms_sq)) else NA_real_
+  plots$corner_sd_m <- ifelse(is.na(plots$rms_sd_m), sd_site, plots$rms_sd_m)
+  list(sd = sd_site, plots = plots)
 }
 
 #' Area of quadrats in each simulation of plot corner coordinates
@@ -2544,8 +2746,9 @@ decDate <- function(x, digits = 3) {
     ifelse(grepl("^\\d{4}-\\d{2}$", x), "YYYY-MM",
       ifelse(grepl("^\\d{4}$", x), "YYYY", NA_character_)))
 
-  y <- as.integer(substr(x, 1, 4))
-  m <- as.integer(substr(x, 6, 7))
+  # Dates which are not in one of these formats are NA
+  y <- suppressWarnings(as.integer(ifelse(is.na(res), NA, substr(x, 1, 4))))
+  m <- suppressWarnings(as.integer(ifelse(is.na(res), NA, substr(x, 6, 7))))
 
   # Start and (exclusive) end of the interval covered by each date
   start <- as.Date(ifelse(res == "YYYY-MM-DD", x,
@@ -2558,10 +2761,12 @@ decDate <- function(x, digits = 3) {
   # Midpoint of interval
   mid <- start + (end - start) / 2
 
-  # Fraction of year elapsed at midpoint
+  # Fraction of year elapsed at midpoint. Dates which are not valid are NA,
+  # and as.Date() fails on "NA-01-01" if no dates are valid
   y_mid <- as.integer(format(mid, "%Y"))
-  y_start <- as.Date(paste0(y_mid, "-01-01"))
-  y_len <- as.numeric(as.Date(paste0(y_mid + 1, "-01-01")) - y_start)
+  y_start <- as.Date(ifelse(is.na(y_mid), NA_character_, paste0(y_mid, "-01-01")))
+  y_len <- as.numeric(as.Date(ifelse(is.na(y_mid), NA_character_,
+    paste0(y_mid + 1, "-01-01"))) - y_start)
   dec <- y_mid + as.numeric(mid - y_start) / y_len
 
   # Optionally round
@@ -2889,4 +3094,15 @@ polyCoords <- function(x, id_col = "plot_id") {
   xy$plot_id <- as.character(x[[id_col]])[xy$L2]
   xy$group <- paste(xy$plot_id, xy$L2)
   xy
+}
+
+#' Maximum, without a warning if there are no values
+#'
+#' @param x numeric vector
+#'
+#' @return maximum of `x` ignoring NA values, or NA if all values are NA. 
+#'     `max(na.rm = TRUE)` would return -Inf with a warning
+#'
+maxNA <- function(x) {
+  if (all(is.na(x))) NA_real_ else max(x, na.rm = TRUE)
 }

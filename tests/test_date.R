@@ -13,6 +13,16 @@ test_that("decToDate() reverses decDate() for full dates", {
   expect_equal(decToDate(decDate(x, digits = NULL)), as.Date(x))
 })
 
+test_that("decDate() gives NA for dates which are not valid, without warnings", {
+  expect_equal(expect_silent(decDate("June 2024")), NA_real_)
+  expect_equal(expect_silent(decDate(c("2024-06-15", "15/06/2024", NA, ""))),
+    c(decDate("2024-06-15"), NA, NA, NA))
+  expect_equal(decDate(character(0)), numeric(0))
+  # Partial dates at the midpoint of their month or year
+  expect_equal(decDate("2024"), 2024.5, tolerance = 0.002)
+  expect_lt(abs(decDate("2023-12", digits = NULL) - (2023 + (334 + 15.5) / 365)), 1 / 365)
+})
+
 test_that("decToDate() keeps missing values", {
   expect_equal(decToDate(c(NA, decDate("2024-08-02", digits = NULL))),
     as.Date(c(NA, "2024-08-02")))

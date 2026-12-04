@@ -208,10 +208,22 @@ cleanOutputs <- function(ver_dir) {
 #' can be reviewed without R. A cache saved as .rds by a previous version of 
 #' the pipeline is converted, and the .rds file is not deleted.
 #'
+#' With `options(inv.wfo_fresh = TRUE)` the saved cache is not used: every 
+#' name is matched again. The saved cache is first copied to 
+#' `wfo_cache_previous.csv`, as it is replaced by the matches of this run.
+#'
 #' @param e environment of the run, created by `runSite()`
 #'
 wfoCacheLoad <- function(e) {
   wfo_path <- file.path(dirname(e$param$raw_dir), "wfo_cache.csv")
+  if (isTRUE(getOption("inv.wfo_fresh"))) {
+    if (file.exists(wfo_path)) {
+      wfo_prev <- file.path(dirname(wfo_path), "wfo_cache_previous.csv")
+      file.copy(wfo_path, wfo_prev, overwrite = TRUE)
+      message("Names matched before are not used. They are kept in ", wfo_prev)
+    }
+    e$wfoCacheWrite(wfo_path, cache = list())
+  }
   if (!file.exists(wfo_path)) {
     wfo_old <- c(
       file.path(dirname(e$param$raw_dir), "wfo_cache.rds"),
@@ -277,6 +289,13 @@ runSite <- function(p_file, clean = FALSE, batch = !interactive(),
   # Don't prompt for ambiguous taxonomic names in batch runs
   opt_old <- options(inv.batch = isTRUE(batch))
   on.exit(options(opt_old), add = TRUE)
+
+  # Fewer simulations in AGB error propagation, only to run tests faster, see
+  # ./tests/sim/
+  if (!is.null(getOption("inv.nsim"))) {
+    message("Option `inv.nsim` is set: ", getOption("inv.nsim"),
+      " simulations in AGB error propagation, for tests only")
+  }
 
   # Environment of the run, with functions, parameters, column classes of
   # data tables and output directories

@@ -11,6 +11,8 @@ height_method: "regional"
 wd_method: "regional"
 polygon_method: "procrustes"
 outside_max_dist_m: 0
+# corner_error: "none", "residual" (from the plot polygon fit), "rms" (from 
+# the RMS errors of the GNSS receiver, by plot), or an SD in m
 corner_error: "none"
 corner_outlier_dist_m: 10
 quad_grid_tol: 0.1
@@ -18,9 +20,12 @@ quad_origin: "centre"
 height_field: "best"
 agbd_diam_min_cm: 10
 include_broken: true
-multi_stem_method: "equivalent"
+multi_stem_method: "stem"
 unmapped_method: "random"
-missing_diam_method: "impute"
+missing_diam_method: "exclude"
+# taxon_method: names resolved in the optional taxon table are matched to
+# World Flora Online ("wfo"), or used as they are in the table ("table")
+taxon_method: "wfo"
 taper_method: "none"
 agb_method: "regional"
 stem_allometry: false

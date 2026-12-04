@@ -1,6 +1,12 @@
 # Estimate wood density for each measurement
 # John L. Godlee (johngodlee@gmail.com)
-# Last updated: 2026-11-27
+# Last updated: 2026-12-03
+
+# Local wood density needs measurements, see `wd_method`
+if (param$wd_method %in% c("field", "local") && is.null(wd)) {
+  stop("`wd_method` is \"", param$wd_method, "\", but there are no wood ",
+    "density measurements: ./01_fmt.R of the acquisition does not write wd.csv")
+}
 
 # Join taxonomy data to stem data
 stem_taxa_all <- left_join(stem, taxa, by = c("taxon_name" = "nameOriginal"))

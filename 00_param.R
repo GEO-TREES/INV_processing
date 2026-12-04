@@ -47,11 +47,12 @@ param_name_vec <- c(
 )
 
 # Define optional parameter names
-# `als_date` is the date of the airborne lidar acquisition matched to the
-# plot data, YYYY-MM-DD, YYYY-MM or YYYY, used in ./12_report.R
 # `quad_origin` is the alignment of the quadrat grid in each plot, see
 # ./07_quad.R: "centre" (default), "corner", or an offset [x, y] in metres
 # from the origin corner of each plot
+# `taxon_method` is what is done with names resolved in the optional taxon 
+# table, see ./02_taxa.R: "wfo" (default), they are matched to World Flora
+# Online, or "table", they are used as they are in the table
 # `missing_diam_method` is how live stems without a diameter measurement are
 # treated, see ./08_agb_mc.R: "impute" (default) or "exclude"
 # `taper_method` is the correction of diameters measured away from 1.3 m to
@@ -67,8 +68,9 @@ param_name_vec <- c(
 # true
 # `corner_error` is the error of the GNSS coordinates of plot corners, which
 # is propagated to quadrat area, see ./07_quad.R: "none" (default), 
-# "residual", estimated from the fit of the plot polygons, or a standard 
-# deviation in m
+# "residual", estimated from the fit of the plot polygons, "rms", estimated
+# for each plot from the RMS errors reported by the GNSS receiver, or a 
+# standard deviation in m
 # `agb_method` is the AGB allometry of trees without their own allometry:
 # "regional" (default), Chave et al. (2014), or "custom"
 # `agb_custom` is the AGB allometry used if `agb_method` is "custom", an
@@ -82,11 +84,12 @@ param_name_vec <- c(
 # `crown_method` is whether quadrat AGB density is also estimated with tree
 # AGB spread over crowns, see ./08_agb_mc.R: "none" (default) or "custom"
 # `crown_custom` is the crown area allometry used if `crown_method` is
-# "custom", see `crownCustom()` in ./func.R
+# "custom", an equation or a model fitted with brms, see `crownCustom()` in
+# ./func.R
 param_optional_vec <- c(
-  "als_date",
   "quad_origin",
   "missing_diam_method",
+  "taxon_method",
   "taper_method",
   "taper_species",
   "taper_custom",
@@ -169,8 +172,8 @@ if (length(param$corner_outlier_dist_m) != 1 || !is.numeric(param$corner_outlier
 }
 
 if (length(param$quad_grid_tol) != 1 || !is.numeric(param$quad_grid_tol) ||
-  param$quad_grid_tol < 0 || param$quad_grid_tol >= 1) {
-  stop("`quad_grid_tol` must be a number >= 0 and < 1")
+  param$quad_grid_tol < 0 || param$quad_grid_tol > 1) {
+  stop("`quad_grid_tol` must be a number >= 0 and <= 1")
 }
 
 if (length(param$agbd_diam_min_cm) != 1 || !is.numeric(param$agbd_diam_min_cm) ||
@@ -192,6 +195,12 @@ if (length(param$diam_error) != 1 ||
 
 if (is.null(param$quad_origin)) {
   param$quad_origin <- "centre"
+}
+if (is.null(param$taxon_method)) {
+  param$taxon_method <- "wfo"
+}
+if (!identical(param$taxon_method, "wfo") && !identical(param$taxon_method, "table")) {
+  stop("`taxon_method` must be one of: wfo, table")
 }
 if (is.null(param$missing_diam_method)) {
   param$missing_diam_method <- "impute"
@@ -271,11 +280,11 @@ if (is.null(param$corner_error)) {
   param$corner_error <- "none"
 }
 if (length(param$corner_error) != 1 || 
-  !(param$corner_error %in% c("none", "residual") ||
+  !(param$corner_error %in% c("none", "residual", "rms") ||
     (is.numeric(param$corner_error) && !is.na(param$corner_error) && 
       param$corner_error >= 0))) {
-  stop("`corner_error` must be \"none\", \"residual\", or a standard ",
-    "deviation in m >= 0")
+  stop("`corner_error` must be \"none\", \"residual\", \"rms\", or a ",
+    "standard deviation in m >= 0")
 }
 
 if (is.null(param$crown_method)) {
@@ -297,13 +306,6 @@ if (!(identical(param$quad_origin, "centre") || identical(param$quad_origin, "co
     all(param$quad_origin >= 0)))) {
   stop("`quad_origin` must be \"centre\", \"corner\", or two numbers >= 0, ",
     "the offset of the quadrat grid from the origin corner of each plot in m, e.g. [10, 10]")
-}
-
-if (!is.null(param$als_date)) {
-  param$als_date <- as.character(param$als_date)
-  if (length(param$als_date) != 1 || is.na(decDate(param$als_date))) {
-    stop("`als_date` must be a single date: YYYY-MM-DD, YYYY-MM or YYYY")
-  }
 }
 
 if (basename(acq_dir) != param$acquisition_id ||

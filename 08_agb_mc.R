@@ -60,8 +60,9 @@
 # the AGB of each tree spread over its crown, from the crown area allometry
 # in `crown_custom`, in the same simulations, see below
 
-# Define number of simulations
-nsim <- 1000
+# Define number of simulations. Fewer can be set with `options(inv.nsim = )`,
+# only to run tests faster, see ./tests/sim/
+nsim <- getOption("inv.nsim", 1000)
 
 # Set random seed, so results are reproducible
 set.seed(42)
@@ -145,32 +146,10 @@ if (identical(param$diam_error, "none")) {
   dup_max_diff_cm <- 20
 
   # Pair repeat measurements with their original measurements, matched by
-  # `plot_id` and `stem_id`, see `dupMatch()` in ./func.R. Pairs at a
+  # `plot_id` and `stem_id`, see `dupPairs()` in ./func.R. Pairs at a
   # different POM, more than one year apart, or with very large differences
   # are not used
-  dup_i <- dupMatch(stem_dup, stem)
-  diam_dup <- stem_dup %>%
-    dplyr::select(record_id_dup = record_id, plot_id, stem_id,
-      diam_cm_dup = diam_cm, pom_m_dup = pom_m,
-      measurement_date_dup = measurement_date, any_of("team")) %>%
-    mutate(
-      record_id = stem$record_id[dup_i],
-      tree_id = stem$tree_id[dup_i],
-      diam_cm = stem$diam_cm[dup_i],
-      pom_m = stem$pom_m[dup_i],
-      measurement_date = stem$measurement_date[dup_i],
-      .after = stem_id) %>%
-    mutate(status = case_when(
-      is.na(record_id) ~ "excluded: stem not found",
-      is.na(diam_cm) ~ "excluded: no original diameter",
-      !is.na(pom_m) & !is.na(pom_m_dup) & abs(pom_m - pom_m_dup) > 0.05 ~
-        "excluded: different POM",
-      !is.na(measurement_date) & !is.na(measurement_date_dup) &
-        abs(measurement_date - measurement_date_dup) > 1 ~
-        "excluded: more than one year apart",
-      abs(diam_cm - diam_cm_dup) > dup_max_diff_cm ~
-        "excluded: likely data error",
-      TRUE ~ "used"))
+  diam_dup <- dupPairs(stem_dup, stem, dup_max_diff_cm)
   if (any(diam_dup$status == "excluded: likely data error")) {
     warning(sum(diam_dup$status == "excluded: likely data error"),
       " repeat diameter measurements differ from the original measurement by ",
@@ -451,8 +430,15 @@ plot_ext <- plot_pt %>%
     px_min = min(x_rel_m), px_max = max(x_rel_m),
     py_min = min(y_rel_m), py_max = max(y_rel_m),
     .groups = "drop")
-sub_ext <- stem %>%
-  filter(!is.na(subplot_id), subplot_id != "", !is.na(x_rel_m), !is.na(y_rel_m)) %>%
+# Stems without a field subplot are not used. If there are none, an empty
+# placeholder row keeps summarise() from warning about min() of no values
+sub_stem <- stem %>%
+  filter(!is.na(subplot_id), subplot_id != "", !is.na(x_rel_m), !is.na(y_rel_m))
+if (nrow(sub_stem) == 0) {
+  sub_stem <- data.frame(plot_id = NA_character_, subplot_id = NA_character_,
+    x_rel_m = NA_real_, y_rel_m = NA_real_)
+}
+sub_ext <- sub_stem %>%
   group_by(plot_id, subplot_id) %>%
   summarise(
     n_stem_mapped = n(),
@@ -640,7 +626,9 @@ quad_agb_simu <- bind_rows(lapply(plot_vec, function(x) {
 # simulation, the AGB of each tree is spread over its crown, a circle centred
 # on the centroid of its stems, with area from the crown area allometry in
 # `crown_custom`. The residual error of the allometry is drawn independently
-# for each tree in each simulation. Crown area is predicted from the measured
+# for each tree in each simulation. With a crown area allometry fitted with
+# brms, each simulation also uses one posterior draw of its parameters for
+# all trees, so that their uncertainty is propagated. Crown area is predicted from the measured
 # diameter, the equivalent diameter of the measured diameters of multi-stemmed
 # trees, as crown allometries are fitted to measured diameters, so diameters
 # are not corrected for taper. Crown area is not predicted from the simulated
@@ -721,7 +709,7 @@ if (param$crown_method != "none") {
     delta <- vapply(seq_len(nsim), function(j) {
       r <- numeric(nrow(tr))
       r[has_crown] <- sqrt(crownArea(crown_mod, tr$diam_crown_cm[has_crown],
-        rnorm(sum(has_crown))) / pi)
+        rnorm(sum(has_crown)), sim = j) / pi)
       n_cross[j] <<- sum(r > d_edge)
       crown_q <- crownAlloc(tr$x, tr$y, agb_t[, j], r, tr$home, grid, crown_tmpl)
       stem_q <- numeric(nq)
@@ -797,8 +785,12 @@ if (!identical(param$corner_error, "none") &&
   file.exists(file.path(param$out_dir, software_version_sanit, "07_quad", "quad_area_simu.rds"))) {
   quad_area_simu <- readRDS(file.path(param$out_dir, software_version_sanit, 
     "07_quad", "quad_area_simu.rds"))
-  stopifnot(all(quad_agb_simu$quadrat_id %in% rownames(quad_area_simu)),
-    max(quad_agb_simu$sim) <= ncol(quad_area_simu))
+  stopifnot(all(quad_agb_simu$quadrat_id %in% rownames(quad_area_simu)))
+  if (max(quad_agb_simu$sim) > ncol(quad_area_simu)) {
+    stop("./07_quad.R was run with ", ncol(quad_area_simu), " simulations of quadrat ",
+      "area, and this step with ", nsim, ". Run ./07_quad.R again, with the same ",
+      "`options(inv.nsim = )`", call. = FALSE)
+  }
   quad_agb_simu$area_ha_sim <- quad_area_simu[cbind(
     match(quad_agb_simu$quadrat_id, rownames(quad_area_simu)), quad_agb_simu$sim)]
   area_fit <- quad_area$area_ha[match(quad_agb_simu$quadrat_id, quad_area$subplot_ID)]

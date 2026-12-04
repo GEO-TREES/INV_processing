@@ -1,11 +1,11 @@
 # Split plots into quadrats
 # John L. Godlee (johngodlee@gmail.com)
-# Last updated: 2026-10-22
+# Last updated: 2026-12-01
 
 # Plot polygons and quadrats are fitted from GNSS measurements of plot
 # corners, using the method in `polygon_method`. Uncertainty in the corner
-# coordinates is not propagated. This needs repeated GNSS measurements of
-# each corner, to estimate `sd_coord` for BIOMASS::divide_plot()
+# coordinates is propagated to quadrat area if `corner_error` is set, see 
+# below
 
 # Stems without coordinates in trees where other stems have coordinates are
 # given the mean coordinates of the other stems of the tree. Trees are 
@@ -91,34 +91,57 @@ plot_check <- plotPolygonFit(
 # Error of the GNSS coordinates of plot corners, see `corner_error` in
 # param.yaml. With "residual", its standard deviation is estimated from the
 # residuals of the GNSS points around their fitted positions, pooled across
-# plots, see `cornerErrorSD()` in ./func.R. It is propagated to quadrat area:
+# plots, see `cornerErrorSD()` in ./func.R. With "rms", it is estimated for
+# each plot from the RMS error reported by the GNSS receiver for each point,
+# see `cornerRmsSD()` in ./func.R. Either way, it is the SD of a single GNSS 
+# point, applied to each fitted corner, so it overestimates the error of 
+# corners fitted from repeated measurements. It is propagated to quadrat area:
 # BIOMASS::divide_plot() shifts each plot corner by a random error in each
 # simulation and rebuilds the quadrats, and ./08_agb_mc.R divides the AGB of
 # each simulation by the quadrat area of that simulation. Stems stay in their
 # quadrats, which are defined in field coordinates
-corner_nsim <- 1000
-corner_sd <- 0
+# As many simulations as ./08_agb_mc.R, see `nsim` there
+corner_nsim <- getOption("inv.nsim", 1000)
+corner_plots <- unique(as.character(plot_check$corner_coord$plot_ID))
+corner_sd <- setNames(rep(0, length(corner_plots)), corner_plots)
 if (!identical(param$corner_error, "none")) {
   corner_resid <- cornerErrorSD(pt_fit, plot_check$corner_coord, 
     param$polygon_method, plot_check$outliers)
-  corner_sd <- if (is.numeric(param$corner_error)) {
-    param$corner_error 
+  corner_tab <- corner_resid$plots
+  if (is.numeric(param$corner_error)) {
+    corner_tab$corner_sd_m <- param$corner_error
+  } else if (identical(param$corner_error, "residual")) {
+    if (is.na(corner_resid$sd)) {
+      stop("`corner_error` is \"residual\", but the error of GNSS points can't ",
+        "be estimated from the plot polygon fit, as the plots have no more ",
+        "points than the \"", param$polygon_method, "\" method uses. Give ",
+        "`corner_error` as a standard deviation in m, or \"rms\"")
+    }
+    corner_tab$corner_sd_m <- corner_resid$sd
   } else {
-    corner_resid$sd
+    corner_rms <- cornerRmsSD(pt_fit, corner_tab$plot_id, 
+      param$polygon_method, plot_check$outliers)
+    if (is.na(corner_rms$sd)) {
+      stop("`corner_error` is \"rms\", but no GNSS points used in the plot ",
+        "polygon fit have `rover_easting_rms_m` and `rover_northing_rms_m`")
+    }
+    no_rms <- corner_rms$plots$plot_id[corner_rms$plots$n_rms == 0]
+    if (length(no_rms) > 0) {
+      message(length(no_rms), " plot(s) without RMS errors of GNSS points use ",
+        "the SD over all points of the site, ", signif(corner_rms$sd, 3), " m: ",
+        paste(no_rms, collapse = ", "))
+    }
+    corner_tab <- merge(corner_tab, corner_rms$plots, by = "plot_id", sort = FALSE)
   }
-  if (is.na(corner_sd)) {
-    stop("`corner_error` is \"residual\", but the error of GNSS points can't ",
-      "be estimated from the plot polygon fit, as the plots have no more ",
-      "points than the \"", param$polygon_method, "\" method uses. Give ",
-      "`corner_error` as a standard deviation in m")
-  }
-  corner_resid$plots$corner_sd_m <- corner_sd
-  msgTable(corner_resid$plots, paste0("GNSS error of plot points: SD ", 
-    signif(corner_sd, 3), " m in each of easting and northing (`corner_error`: ",
+  corner_sd[as.character(corner_tab$plot_id)] <- corner_tab$corner_sd_m
+  sd_rng <- signif(range(corner_tab$corner_sd_m), 3)
+  msgTable(corner_tab, paste0("GNSS error of plot points: SD ", 
+    if (sd_rng[1] == sd_rng[2]) sd_rng[1] else paste(sd_rng, collapse = "-"), 
+    " m in each of easting and northing (`corner_error`: ",
     param$corner_error, "). Residuals of the plot polygon fit, pooled over ", 
-    sum(corner_resid$plots$df[corner_resid$plots$df > 0], na.rm = TRUE), 
+    sum(corner_tab$df[corner_tab$df > 0], na.rm = TRUE), 
     " degrees of freedom, estimate ", signif(corner_resid$sd, 3), " m:"))
-  write.csv(corner_resid$plots, file.path(outdir, "corner_error.csv"), row.names = FALSE)
+  write.csv(corner_tab, file.path(outdir, "corner_error.csv"), row.names = FALSE)
   # The same simulated corners each time the step is run
   set.seed(42)
 }
@@ -175,7 +198,7 @@ divide_list <- lapply(split(corner_coord, corner_coord$plot_ID), function(cc) {
       tree_coords = if (!is.null(td)) c("x_quad", "y_quad") else NULL,
       corner_plot_ID = "plot_ID",
       tree_plot_ID = if (!is.null(td)) "plot_ID" else NULL,
-      sd_coord = if (corner_sd > 0) corner_sd else NULL, 
+      sd_coord = if (any(corner_sd > 0)) corner_sd[[as.character(cc$plot_ID[1])]] else NULL, 
       n = corner_nsim),
     warning = function(w) {
       if (grepl(paste0("is not a multiple of|could not be assigned to a subplot|",
@@ -344,7 +367,7 @@ st_write(quad_pt, file.path(outdir, "quad_pt.gpkg"), delete_dsn = TRUE)
 # Write the area of each quadrat in each simulation of the plot corners to
 # file, see `corner_error` in param.yaml and `quadAreaSimu()` in ./func.R
 unlink(file.path(outdir, "quad_area_simu.rds"))
-if (corner_sd > 0) {
+if (any(corner_sd > 0)) {
   quad_area_simu <- do.call(rbind, lapply(divide_list, function(x) {
     quadAreaSimu(x$simu_coord)
   }))
@@ -434,10 +457,10 @@ outlier_xy <- transmute(outliers, plot_id = as.character(plot_ID), X = x_proj,
 pt_xy <- bind_rows(gnss_xy, outlier_xy)
 
 # Outline of the GNSS corners of each plot, from the mean of repeated
-# measurements of each corner, ordered around the plot
-corner_raw <- pt_fit %>%
-  filter(corner %in% TRUE, !is.na(rover_easting_utm_m), 
-    !is.na(rover_northing_utm_m)) %>%
+# measurements of each corner, ordered around the plot. Outliers, which were
+# not used in the fit, are left out, as one would pull its corner towards it
+corner_raw <- cornerFitPoints(pt_fit, "affine", outliers) %>%
+  filter(corner %in% TRUE) %>%
   mutate(plot_id = as.character(plot_id)) %>%
   group_by(plot_id, x_rel_m, y_rel_m) %>%
   summarise(X = mean(rover_easting_utm_m), Y = mean(rover_northing_utm_m), 

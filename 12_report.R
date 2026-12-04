@@ -1,6 +1,6 @@
 # Summarise outputs and processing choices for site reports
 # John L. Godlee (johngodlee@gmail.com)
-# Last updated: 2026-10-21
+# Last updated: 2026-12-03
 
 # Writes tables for GEO-TREES site reports to `outdir`, the report directory,
 # alongside the figures and files written there by other steps:
@@ -95,11 +95,6 @@ cRow <- function(step, choice, parameter, value, description) {
     description = description)
 }
 
-# Maximum, or NA if there are no values
-maxNA <- function(x) {
-  if (all(is.na(x))) NA_real_ else max(x, na.rm = TRUE)
-}
-
 # Number of simulations used in error propagation, see ./08_agb_mc.R
 n_sim <- length(unique(quad_agb_simu$sim))
 
@@ -165,9 +160,7 @@ tree_agbd <- stem_agbd %>%
     agb_Mg = sum(agb_Mg, na.rm = TRUE),
     .groups = "drop")
 
-# Census dates of each plot, and time between census and ALS acquisition.
-# Positive offsets are censuses after the ALS acquisition
-als_dec <- if (!is.null(param$als_date)) decDate(param$als_date) else NA_real_
+# Census dates of each plot
 census_plot <- stem_agbd %>%
   filter(!is.na(measurement_date)) %>%
   group_by(plot_id) %>%
@@ -176,8 +169,7 @@ census_plot <- stem_agbd %>%
     census_date_median = median(measurement_date),
     census_date_max = max(measurement_date),
     census_date_res = resCoarse(measurement_date_res),
-    .groups = "drop") %>%
-  mutate(als_offset_yr = census_date_median - als_dec)
+    .groups = "drop")
 
 # Table of census dates of each plot: the earliest, median and latest
 # measurement dates of stems used to estimate AGB density, at the coarsest
@@ -490,11 +482,6 @@ site_summ <- bind_rows(
   sRow("Plot inventory", "Median census date", if (nrow(census_plot) > 0) decFormat(
     median(stem_agbd$measurement_date, na.rm = TRUE),
     resCoarse(census_plot$census_date_res))),
-  sRow("Plot inventory", "ALS acquisition date", param$als_date),
-  sRow("Plot inventory", "Median time from ALS acquisition to census",
-    round(median(census_plot$als_offset_yr), 2), "years"),
-  sRow("Plot inventory", "Maximum time between ALS acquisition and census",
-    round(maxNA(abs(census_plot$als_offset_yr)), 2), "years"),
   sRow("Plot inventory", "Number of stem records", nrow(stem_df)),
   sRow("Plot inventory", "Number of stems used for AGBD estimation", nrow(stem_agbd)),
   sRow("Plot inventory", "Number of trees used for AGBD estimation", nrow(tree_agbd)),
@@ -933,10 +920,18 @@ choice <- bind_rows(
     } else {
       corner_err <- read.csv(file.path(param$out_dir, software_version_sanit, 
         "07_quad", "corner_error.csv"))
+      sd_rng <- signif(range(corner_err$corner_sd_m), 3)
       paste0("Each plot corner is shifted by a random error in each simulation, ",
-        "with SD ", signif(corner_err$corner_sd_m[1], 3), " m in each of easting ",
-        "and northing, ", if (identical(param$corner_error, "residual")) {
+        "with SD ", if (sd_rng[1] == sd_rng[2]) {
+          paste0(sd_rng[1], " m")
+        } else {
+          paste0(sd_rng[1], "-", sd_rng[2], " m (median ", 
+            signif(median(corner_err$corner_sd_m), 3), " m) among plots")
+        }, " in each of easting and northing, ", 
+        if (identical(param$corner_error, "residual")) {
           "estimated from the residuals of the GNSS points around the fitted plot polygons, "
+        } else if (identical(param$corner_error, "rms")) {
+          "estimated for each plot from the RMS errors reported by the GNSS receiver, "
         }, "and the AGB of each quadrat is divided by its area in that ",
         "simulation. Stems stay in their quadrats")
     }),

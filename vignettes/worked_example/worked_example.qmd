@@ -170,7 +170,7 @@ There should be one `param.yaml` file for each version of the processed data.
 * `height_field` -- Height-diameter model used if `height_method` is `"field"`, one of `"best"` (lowest residual standard error), `"log1"`, `"log2"`, `"weibull"` or `"michaelis"`
 * `agbd_diam_min_cm` -- Minimum stem diameter in cm for AGB density. The larger of this and the minimum diameter threshold of each plot is used, e.g. `10`, the value in the template `param.yaml`, excludes stems below 10 cm in plots with a lower threshold, and `0` uses the threshold of each plot
 * `include_broken` -- `true` or `false`, whether stems broken above the POM are included in AGB density
-* `corner_error` -- Optional, the error of the GNSS coordinates of plot corners, propagated to quadrat area: `"none"` (default), `"residual"`, its standard deviation estimated from the residuals of the GNSS points around the fitted plot polygons, pooled across plots, or a standard deviation in m. Each plot corner is shifted by a random error in each simulation, and the AGB of each quadrat is divided by its area in that simulation. This is done in the automated workflow, not in this worked example
+* `corner_error` -- Optional, the error of the GNSS coordinates of plot corners, propagated to quadrat area: `"none"` (default), `"residual"`, its standard deviation estimated from the residuals of the GNSS points around the fitted plot polygons, pooled across plots, `"rms"`, its standard deviation estimated for each plot from the RMS errors reported by the GNSS receiver (`rover_easting_rms_m` and `rover_northing_rms_m` in the point table), or a standard deviation in m. Each plot corner is shifted by a random error in each simulation, and the AGB of each quadrat is divided by its area in that simulation. This is done in the automated workflow, not in this worked example
 * `agb_method` -- Optional, the AGB allometry of trees without their own allometry: `"regional"` (default), Chave et al. (2014), or `"custom"`, the allometry in `agb_custom`, as with `height_method` and `height_custom`
 * `agb_custom` -- Required if `agb_method` is `"custom"`. Either an equation (`formula`, `parameters`, `sigma`, `link`), or a model fitted with `brms` (`model`, the path of an `.rds` file, and `variables`), both with `units` (`"kg"` or `"Mg"`) and `reference`, see `agbCustom()` in `func.R` and [Estimate stem AGB]. The uncertainty in the coefficients of an equation is propagated if `draws` (a `.csv` file of sets of parameter values) or `vcov` (the covariance matrix of the estimates) is given
 * `stem_allometry_custom` -- Optional, a named list of allometries in the format of `agb_custom`, which stems can use if `stem_allometry` is `true`
@@ -253,8 +253,9 @@ param_name_vec <- c(
 # true
 # `corner_error` is the error of the GNSS coordinates of plot corners, which
 # is propagated to quadrat area, see ./07_quad.R: "none" (default), 
-# "residual", estimated from the fit of the plot polygons, or a standard 
-# deviation in m
+# "residual", estimated from the fit of the plot polygons, "rms", estimated
+# for each plot from the RMS errors reported by the GNSS receiver, or a 
+# standard deviation in m
 # `agb_method` is the AGB allometry of trees without their own allometry:
 # "regional" (default), Chave et al. (2014), or "custom"
 # `agb_custom` is the AGB allometry used if `agb_method` is "custom", an
@@ -349,8 +350,8 @@ if (length(param$corner_outlier_dist_m) != 1 || !is.numeric(param$corner_outlier
 }
 
 if (length(param$quad_grid_tol) != 1 || !is.numeric(param$quad_grid_tol) ||
-  param$quad_grid_tol < 0 || param$quad_grid_tol >= 1) {
-  stop("`quad_grid_tol` must be a number >= 0 and < 1")
+  param$quad_grid_tol < 0 || param$quad_grid_tol > 1) {
+  stop("`quad_grid_tol` must be a number >= 0 and <= 1")
 }
 
 if (length(param$agbd_diam_min_cm) != 1 || !is.numeric(param$agbd_diam_min_cm) ||

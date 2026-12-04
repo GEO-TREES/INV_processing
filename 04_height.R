@@ -1,6 +1,6 @@
 # Estimate stem height
 # John L. Godlee (johngodlee@gmail.com)
-# Last updated: 2026-11-27
+# Last updated: 2026-12-03
 
 # Diameter at 1.3 m, corrected for taper, see `taper_method` in param.yaml
 # and `taperB()` in ./func.R, or the model in `taper_custom` if it is 
@@ -84,6 +84,21 @@ if (param$height_method == "regional") {
   # Write plot centres to file, used for AGB estimation
   write.csv(p_cent, file.path(outdir, "plot_cent.csv"), row.names = FALSE)
 } else if (param$height_method == "field") { 
+
+  # The models need height measurements, at least 15 as for
+  # `BIOMASS::modelHD()`
+  n_height_ok <- if (is.null(height)) 0 else {
+    sum(!is.na(height$diam_cm) & !is.na(height$height_m))
+  }
+  if (n_height_ok < 15) {
+    stop("`height_method` is \"field\", but there are ",
+      if (is.null(height)) {
+        "no height measurements: ./01_fmt.R of the acquisition does not write height.csv"
+      } else {
+        paste0("only ", n_height_ok, " height measurements with a diameter, ",
+          "at least 15 are needed")
+      })
+  }
 
   # Compare height diameter models
   height_mod_comp <- modelHD(

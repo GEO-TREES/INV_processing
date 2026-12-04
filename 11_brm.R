@@ -77,7 +77,7 @@ param_fil[["quad_dim"]] <- NULL
 if (param_fil$opt_s3) { 
   param_fil[["raw_dir"]] <- param_fil$s3_dir
 } 
-param_fil[c("site_id", "acquisition_id", "out_dir", "quad_dim", "s3_dir", "opt_s3", "rocrate", "als_date", "quad_origin", "missing_diam_method")] <- NULL
+param_fil[c("site_id", "acquisition_id", "out_dir", "quad_dim", "s3_dir", "opt_s3", "rocrate", "quad_origin", "missing_diam_method")] <- NULL
 # Parameters with several or named values, e.g. `height_custom`, as one
 # column each, see `paramString()` in ./func.R
 param_fil <- lapply(param_fil, paramString)

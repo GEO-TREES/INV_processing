@@ -24,14 +24,14 @@ The app needs the `shiny`, `bslib`, `callr`, `yaml` and `zip` packages, as well 
 
 The app writes three things, which are all a run needs:
 
-* `../sites/<SITE>/<ACQUISITION>/<VERSION>/param.yaml` - every choice made in the app. Parameters the app doesn't edit, `opt_s3`, `s3_dir` and the `license` of the outputs, are kept from a parameters file which was loaded.
+* `../site_config/<SITE>/<ACQUISITION>/<VERSION>/param.yaml` - every choice made in the app. Parameters the app doesn't edit, `opt_s3`, `s3_dir` and the `license` of the outputs, are kept from a parameters file which was loaded.
 * The uploaded tables, in `raw_dir`/`raw_version`, e.g. `../dat/sites/<SITE>/INV/<ACQUISITION>/L0/v1/`. If different tables are already saved for this raw data version, the app asks before it replaces them. Each table has a "Remove" button on the **Data** page: an upload which is not saved yet is forgotten, and a table saved before is deleted from this directory when the data are next saved, after the app asks.
-* `../sites/<SITE>/<ACQUISITION>/01_fmt.R` - a short format script which calls `appFmt()` in `./fmt.R` to tidy and check the uploaded tables. An acquisition which already has a format script written by hand keeps it: the app then uses the raw data the script reads, and there is nothing to upload.
+* `../site_config/<SITE>/<ACQUISITION>/01_fmt.R` - a short format script which calls `appFmt()` in `./fmt.R` to tidy and check the uploaded tables. An acquisition which already has a format script written by hand keeps it: the app then uses the raw data the script reads, and there is nothing to upload.
 
 The full run on the page **Review and run** is `runSite(p_file, clean = TRUE, batch = TRUE)`, so it gives the same outputs as:
 
 ```bash
-Rscript run.R ./sites/<SITE>/<ACQUISITION>/<VERSION>/param.yaml --clean
+Rscript run.R ./site_config/<SITE>/<ACQUISITION>/<VERSION>/param.yaml --clean
 ```
 
 The runs of each page are previews. On the **Uncertainty** page they use 50 simulations by default, to be faster. The full run always uses all simulations.

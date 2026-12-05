@@ -3,7 +3,7 @@
 
 # The pipeline is run with the example data of the worked example,
 # ./vignettes/worked_example/data-raw/data/, one 25 ha plot with 5000 stems,
-# and the format script ./tests/fixture/sites/Site1/2024/01_fmt.R. Outputs
+# and the format script ./tests/fixture/site_config/Site1/2024/01_fmt.R. Outputs
 # are written to a temporary directory. The run takes about one minute
 
 library(testthat)
@@ -64,16 +64,16 @@ test_that("runSiteAll() carries on after an error", {
 # format script and parameters file
 fixtureSite <- function(dir) {
   data_dir <- "./vignettes/worked_example/data-raw/data"
-  acq_dir <- file.path(dir, "sites", "Site1", "2024")
+  acq_dir <- file.path(dir, "site_config", "Site1", "2024")
   dir.create(file.path(dir, "L0", "v1"), recursive = TRUE)
   dir.create(file.path(acq_dir, "v1"), recursive = TRUE)
   file.copy(
     file.path(data_dir, paste0(c("stem", "plot", "pt", "hd", "wd", "subplot"), ".csv")),
     file.path(dir, "L0", "v1"))
   file.copy(file.path(data_dir, "wfo_cache.csv"), dir)
-  file.copy("./tests/fixture/sites/Site1/2024/01_fmt.R", acq_dir)
+  file.copy("./tests/fixture/site_config/Site1/2024/01_fmt.R", acq_dir)
 
-  param <- yaml::read_yaml("./tests/fixture/sites/Site1/2024/v1/param.yaml")
+  param <- yaml::read_yaml("./tests/fixture/site_config/Site1/2024/v1/param.yaml")
   param$out_dir <- file.path(dir, "out")
   param$raw_dir <- file.path(dir, "L0")
   p_file <- file.path(acq_dir, "v1", "param.yaml")

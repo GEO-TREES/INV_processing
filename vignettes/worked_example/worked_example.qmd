@@ -133,7 +133,7 @@ We provide various functions to help create valid GEO-TREES L0 data products:
 * `valCheck()` runs a series of simple logical checks on the different GEO-TREES Tree Inventory L0 data objects. 
 
 You can see various examples of R scripts used to transform raw field data into
-L0 data in `./sites/<SITE NAME>/<ACQUISITION ID>/01_fmt.R`.
+L0 data in `./site_config/<SITE NAME>/<ACQUISITION ID>/01_fmt.R`.
 
 ::: {.callout-warning title="TODO"}
 GEO-TREES also provides guidance on Quality Assurance and Quality Control of
@@ -199,7 +199,7 @@ Import the example `param.yaml`:
 
 ```{r}
 # Import param.yaml
-# p <- yaml::read_yaml("./sites/<SITE>/<ACQUISITION>/<PRODUCTVERSION>/param.yaml")
+# p <- yaml::read_yaml("./site_config/<SITE>/<ACQUISITION>/<PRODUCTVERSION>/param.yaml")
 p <- read_yaml(file.path(indir, "param.yaml"))
 
 # Import software version

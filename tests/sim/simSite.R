@@ -596,8 +596,8 @@ simParam <- function(site_id = "SimSite", acquisition_id = "2024") {
 #'
 #' Writes the L0 tables to `dir`/L0/v1/, the WFO cache of the worked example
 #' to `dir`/, the format script ./tests/sim/01_fmt.R to
-#' `dir`/sites/<SITE>/<ACQUISITION>/, and the parameters to
-#' `dir`/sites/<SITE>/<ACQUISITION>/v1/param.yaml. Outputs are written to
+#' `dir`/site_config/<SITE>/<ACQUISITION>/, and the parameters to
+#' `dir`/site_config/<SITE>/<ACQUISITION>/v1/param.yaml. Outputs are written to
 #' `dir`/out/.
 #'
 #' @param sim list of tables from `simSite()`
@@ -614,7 +614,7 @@ simSiteWrite <- function(sim, dir, param = list(), files = list()) {
   acq <- sim$plot$acquisition_id[1]
   raw_dir <- file.path(dir, "L0")
   in_dir <- file.path(raw_dir, "v1")
-  acq_dir <- file.path(dir, "sites", site_id, acq)
+  acq_dir <- file.path(dir, "site_config", site_id, acq)
   dir.create(in_dir, recursive = TRUE, showWarnings = FALSE)
   dir.create(file.path(acq_dir, "v1"), recursive = TRUE, showWarnings = FALSE)
 

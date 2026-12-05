@@ -20,8 +20,8 @@
 #   Rscript tests/sim/run_scenarios.R --list
 #   Rscript tests/sim/run_scenarios.R baseline messy_stems
 #   Rscript tests/sim/run_scenarios.R --all --nsim=200
-#   Rscript tests/sim/run_scenarios.R --site=./sites/Bicuar/2024/v1/param.yaml --all
-#   Rscript tests/sim/run_scenarios.R --site=./sites/Bicuar/2024/v1/param.yaml as_is crown
+#   Rscript tests/sim/run_scenarios.R --site=./site_config/Bicuar/2024/v1/param.yaml --all
+#   Rscript tests/sim/run_scenarios.R --site=./site_config/Bicuar/2024/v1/param.yaml as_is crown
 #
 # Scenarios and variants which need brms, e.g. height_field, are only run if
 # named, or with --all if the environment variable INV_TEST_BRMS is set. The

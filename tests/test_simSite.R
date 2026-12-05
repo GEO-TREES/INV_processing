@@ -198,8 +198,8 @@ test_that("simSiteWrite() lays out a site as runSite() expects", {
   sim <- simSite(n_height = 10)
   p_file <- simSiteWrite(sim, dir, param = list(quad_dim = c(25, 25),
     agb_custom = list(model = "L0:model.rds"), wd_method = NULL))
-  expect_equal(p_file, file.path(dir, "sites", "SimSite", "2024", "v1", "param.yaml"))
-  expect_true(file.exists(file.path(dir, "sites", "SimSite", "2024", "01_fmt.R")))
+  expect_equal(p_file, file.path(dir, "site_config", "SimSite", "2024", "v1", "param.yaml"))
+  expect_true(file.exists(file.path(dir, "site_config", "SimSite", "2024", "01_fmt.R")))
   expect_true(file.exists(file.path(dir, "wfo_cache.csv")))
   expect_setequal(list.files(file.path(dir, "L0", "v1")),
     c("stem.csv", "plot.csv", "pt.csv", "height.csv"))

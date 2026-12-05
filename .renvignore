@@ -4,8 +4,8 @@
 # Un-ignore (include) .R files located in root 
 !/*.R
 
-# Un-ignore (include) .R files located in sites directory 
-!/sites/
+# Un-ignore (include) .R files located in site_config directory 
+!/site_config/
 
 # Un-ignore (include) the Shiny app, so that its packages are in renv.lock
 !/app/

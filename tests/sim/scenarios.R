@@ -1038,12 +1038,12 @@ site_variants <- list(
 #' Run the pipeline on a real site, with some parameters changed
 #'
 #' The acquisition's format script and parameters are copied to `dir`, laid
-#' out as in ./sites/, with the outputs in `dir`/out/. The raw data are not
+#' out as in ./site_config/, with the outputs in `dir`/out/. The raw data are not
 #' copied or changed: `dir`/L0/<raw_version> links to the raw data of the 
 #' site, and the WFO cache of the site is copied, as ./02_taxa.R writes to it.
 #'
 #' @param p_file parameters file of the site, e.g. 
-#'     ./sites/Bicuar/2024/v1/param.yaml
+#'     ./site_config/Bicuar/2024/v1/param.yaml
 #' @param variant item of `site_variants`, with `param`, parameters which
 #'     replace those in `p_file`. A NULL value removes a parameter
 #' @param dir directory for the outputs, replaced if it exists
@@ -1057,7 +1057,7 @@ runSiteVariant <- function(p_file, variant, dir, nsim = 50, quiet = TRUE) {
   raw_in <- normalizePath(file.path(p$raw_dir, p$raw_version), mustWork = TRUE)
 
   unlink(dir, recursive = TRUE)
-  acq_new <- file.path(dir, "sites", basename(dirname(acq_dir)), basename(acq_dir))
+  acq_new <- file.path(dir, "site_config", basename(dirname(acq_dir)), basename(acq_dir))
   dir.create(file.path(acq_new, "v1"), recursive = TRUE)
   dir.create(file.path(dir, "L0"))
   file.symlink(raw_in, file.path(dir, "L0", p$raw_version))

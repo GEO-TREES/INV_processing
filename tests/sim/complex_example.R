@@ -20,7 +20,7 @@
 # to made up data the first time, which takes a few minutes, and kept in 
 # `<out>_brms/`, e.g. ./dat/sim/complex_brms/.
 #
-# To use it in the app, upload ./dat/sim/complex/sites/Complex/2025/v1/param.yaml
+# To use it in the app, upload ./dat/sim/complex/site_config/Complex/2025/v1/param.yaml
 # on the Data page, then the tables in ./dat/sim/complex/L0/v1/. The tables
 # are written as a user of the app might give them, and are read by the
 # format script of the app, `appFmt()` in ./app/fmt.R, also with `--run`.

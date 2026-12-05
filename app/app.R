@@ -5,7 +5,7 @@
 # upload the data tables, choose the methods of each processing step, and
 # look at the results of each step. Every choice is written to the
 # parameters file of the acquisition,
-# ./sites/<SITE>/<ACQUISITION>/<VERSION>/param.yaml, and the steps are run
+# ./site_config/<SITE>/<ACQUISITION>/<VERSION>/param.yaml, and the steps are run
 # with `runSite()` in ./run.R, as they are without the app. So the run can be
 # repeated exactly afterwards: Rscript run.R <param.yaml> --clean
 
@@ -1010,7 +1010,7 @@ server <- function(input, output, session) {
 
   # Fill the app from a parameters file. `label` is its name, for messages,
   # and `path` its path if it is the parameters file of a product version in
-  # ./sites/, which the app then replaces without a warning
+  # ./site_config/, which the app then replaces without a warning
   loadParam <- function(file, label, path = NULL) {
     p <- tryCatch(yaml::read_yaml(file), error = function(e) {
       showNotification(paste0("Could not read ", label, ": ", conditionMessage(e)),

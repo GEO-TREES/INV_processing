@@ -28,7 +28,7 @@ appValues <- function(...) {
 
 # Parameters as ./00_param.R reads them from a file written by the app
 paramCheck <- function(p, dir = tempfile()) {
-  p_file <- file.path(dir, "sites", p$site_id, p$acquisition_id, 
+  p_file <- file.path(dir, "site_config", p$site_id, p$acquisition_id, 
     p$product_version, "param.yaml")
   appParamWrite(p, p_file)
   e <- new.env(parent = globalenv())
@@ -166,7 +166,7 @@ test_that("a parameters file which is loaded is kept", {
   expect_true(appParamSame(p, base))
 
   # Every parameters file of the sites
-  for (f in list.files("./sites", "^param\\.yaml$", recursive = TRUE, full.names = TRUE)) {
+  for (f in list.files("./site_config", "^param\\.yaml$", recursive = TRUE, full.names = TRUE)) {
     base <- yaml::read_yaml(f)
     chk <- appParamFileCheck(base)
     expect_true(all(names(chk$ignored) %in% "rocrate: author_orcid"), info = f)
@@ -558,12 +558,12 @@ test_that("uploaded tables are formatted and run", {
   file.copy(file.path(data_dir, "plot.csv"), indir)
   file.copy(file.path(data_dir, "hd.csv"), file.path(indir, "height.csv"))
 
-  acq_dir <- file.path(dir, "sites", "Site1", "2024")
+  acq_dir <- file.path(dir, "site_config", "Site1", "2024")
   p_file <- file.path(acq_dir, "v1", "param.yaml")
   appParamWrite(p, p_file)
   writeLines(app_fmt_script, file.path(acq_dir, "01_fmt.R"))
   expect_true(appFmtIsApp(file.path(acq_dir, "01_fmt.R")))
-  expect_false(appFmtIsApp("./tests/fixture/sites/Site1/2024/01_fmt.R"))
+  expect_false(appFmtIsApp("./tests/fixture/site_config/Site1/2024/01_fmt.R"))
 
   run <- suppressWarnings(suppressMessages(runSite(p_file, to = "06_record_fil")))
   out <- file.path(run$ver_dir, "01_fmt")

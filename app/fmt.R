@@ -1,6 +1,6 @@
 # Format tables uploaded in the GEO-TREES Shiny app
 # Used by the format script the app writes for an acquisition, 
-# ./sites/<SITE>/<ACQUISITION>/01_fmt.R, see `app_fmt_script` below
+# ./site_config/<SITE>/<ACQUISITION>/01_fmt.R, see `app_fmt_script` below
 
 # Tables uploaded in the app are already in the GEO-TREES format, see
 # ./templates/, so they are only tidied, checked, and written to `outdir` 
@@ -67,7 +67,7 @@ app_fmt_script <- c(
 
 #' Was a format script written by the app?
 #'
-#' @param file path of ./sites/<SITE>/<ACQUISITION>/01_fmt.R
+#' @param file path of ./site_config/<SITE>/<ACQUISITION>/01_fmt.R
 #'
 #' @return logical, FALSE if the file does not exist
 #'
@@ -242,7 +242,7 @@ appFmtTable <- function(file, name, cols, param, ptFormat, decDate, dateRes) {
 
 #' Format the tables of an acquisition uploaded in the app
 #'
-#' Run by ./sites/<SITE>/<ACQUISITION>/01_fmt.R, see `app_fmt_script`
+#' Run by ./site_config/<SITE>/<ACQUISITION>/01_fmt.R, see `app_fmt_script`
 #'
 #' @param indir directory of raw data, `raw_dir`/`raw_version`
 #' @param outdir output directory of ./01_fmt.R

@@ -95,7 +95,7 @@ app_param_step <- c(
 #'
 appDirs <- function(site_id, acquisition_id, product_version) {
   inv <- file.path("./dat/sites", site_id, "INV", acquisition_id)
-  acq_dir <- file.path("./sites", site_id, acquisition_id)
+  acq_dir <- file.path("./site_config", site_id, acquisition_id)
   list(
     raw_dir = file.path(inv, "L0"),
     out_dir = file.path(inv, product_version),
@@ -903,7 +903,7 @@ appParamSame <- function(a, b) {
 #'
 #' @param p named list of parameters
 #' @param file path of the parameters file, 
-#'     ./sites/<SITE>/<ACQUISITION>/<VERSION>/param.yaml
+#'     ./site_config/<SITE>/<ACQUISITION>/<VERSION>/param.yaml
 #' @param header optional comment lines at the top of the file
 #'
 #' @return `file`, invisibly. Stops if the file which was written does not

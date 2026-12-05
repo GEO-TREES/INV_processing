@@ -21,11 +21,11 @@ source("./tests/sim/simSite.R")
 # Run ./00_param.R on parameters which replace those of `simParam()`. A NULL
 # value removes a parameter. Lists are merged with those of `simParam()`, 
 # e.g. `rocrate`. Or `file`, the text of the parameters file. The file is in
-# ./sites/SimSite/2024/v1/ of a temporary directory. Returns the environment 
+# ./site_config/SimSite/2024/v1/ of a temporary directory. Returns the environment 
 # of the run, with `param`
 paramRun <- function(..., file = NULL) {
   dir <- tempfile("param_")
-  acq_dir <- file.path(dir, "sites", "SimSite", "2024", "v1")
+  acq_dir <- file.path(dir, "site_config", "SimSite", "2024", "v1")
   dir.create(acq_dir, recursive = TRUE)
   p <- simParam()
   p$out_dir <- file.path(dir, "out")

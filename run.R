@@ -5,12 +5,12 @@
 # In an R session, at the repository root. Sourcing this script only defines
 # the functions:
 #   source("./run.R")
-#   runSite("./sites/Paracou/2019/v1/param.yaml", clean = TRUE)
+#   runSite("./site_config/Paracou/2019/v1/param.yaml", clean = TRUE)
 #   runSiteAll(sites = c("Bicuar", "Amacayacu"))
 #
 # From the command line, see the end of this script. `--clean` deletes the 
 # outputs of previous runs first:
-#   Rscript run.R ./sites/Paracou/2019/v1/param.yaml --clean
+#   Rscript run.R ./site_config/Paracou/2019/v1/param.yaml --clean
 #   Rscript run.R --sites=Bicuar,Amacayacu --clean
 #   Rscript run.R --all --clean
 
@@ -30,7 +30,7 @@ library(ggplot2)
 #' The name of each step is the name of its script, and of its directory of
 #' outputs. ./06_record_fil.R is run after ./01_fmt.R, because the steps 
 #' which estimate wood density, height and AGB use its selection of stems.
-#' ./01_fmt.R is in the acquisition directory, ./sites/<SITE>/<ACQUISITION>/
+#' ./01_fmt.R is in the acquisition directory, ./site_config/<SITE>/<ACQUISITION>/
 #'
 step_order <- c(
   "01_fmt",
@@ -237,7 +237,7 @@ wfoCacheLoad <- function(e) {
 #' prompt, so it can be used in scripts and scheduled jobs.
 #'
 #' @param p_file path to the parameters file, 
-#'     ./sites/<SITE>/<ACQUISITION>/<VERSION>/param.yaml
+#'     ./site_config/<SITE>/<ACQUISITION>/<VERSION>/param.yaml
 #' @param clean logical, if TRUE the outputs of previous runs of this software 
 #'     version are deleted first, except the WFO cache
 #' @param batch logical, if TRUE ambiguous taxonomic names are not prompted 
@@ -377,9 +377,9 @@ runSite <- function(p_file, clean = FALSE, batch = !interactive(),
 #' the others. 
 #'
 #' @param p_files paths to parameters files. By default, all files named
-#'     param.yaml in ./sites/
+#'     param.yaml in ./site_config/
 #' @param sites optional names of sites, to run only the parameters files in
-#'     ./sites/<SITE>/. The <SITE> directory is matched exactly, so e.g. 
+#'     ./site_config/<SITE>/. The <SITE> directory is matched exactly, so e.g. 
 #'     "Paracou" does not match "Paracou2"
 #' @param clean,batch passed to `runSite()`. By default previous outputs are 
 #'     deleted, and ambiguous taxonomic names are not prompted for
@@ -389,7 +389,7 @@ runSite <- function(p_file, clean = FALSE, batch = !interactive(),
 #'
 runSiteAll <- function(p_files = NULL, sites = NULL, clean = TRUE, batch = TRUE) {
   if (is.null(p_files)) {
-    p_files <- list.files("./sites", "^param\\.yaml$", recursive = TRUE, full.names = TRUE)
+    p_files <- list.files("./site_config", "^param\\.yaml$", recursive = TRUE, full.names = TRUE)
   }
   if (!is.null(sites)) {
     p_files <- p_files[basename(dirname(dirname(dirname(p_files)))) %in% sites]

@@ -4,5 +4,5 @@
 # Un-ignore (include) .R files located in root 
 !/*.R
 
-# Un-ignore (include) .R files located in sites directory 
-!/sites/
+# Un-ignore (include) .R files located in site_config directory 
+!/site_config/

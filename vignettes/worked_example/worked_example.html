@@ -3979,7 +3979,7 @@ Figure 1: Flow diagram of the GEO-TREES tree inventory processing workflow. Sha
 <li><code>colCheck()</code> checks whether the columns in a dataframe exactly match those in a spec. table based on their name and class (e.g. numeric, character).</li>
 <li><code>valCheck()</code> runs a series of simple logical checks on the different GEO-TREES Tree Inventory L0 data objects.</li>
 </ul>
-<p>You can see various examples of R scripts used to transform raw field data into L0 data in <code>./sites/&lt;SITE NAME&gt;/&lt;ACQUISITION ID&gt;/01_fmt.R</code>.</p>
+<p>You can see various examples of R scripts used to transform raw field data into L0 data in <code>./site_config/&lt;SITE NAME&gt;/&lt;ACQUISITION ID&gt;/01_fmt.R</code>.</p>
 <div class="callout callout-style-default callout-warning callout-titled" title="TODO">
 <div class="callout-header d-flex align-content-center">
 <div class="callout-icon-container">
@@ -4050,7 +4050,7 @@ Figure 1: Flow diagram of the GEO-TREES tree inventory processing workflow. Sha
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Import param.yaml</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="co"># p &lt;- yaml::read_yaml(&quot;./sites/&lt;SITE&gt;/&lt;ACQUISITION&gt;/&lt;PRODUCTVERSION&gt;/param.yaml&quot;)</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="co"># p &lt;- yaml::read_yaml(&quot;./site_config/&lt;SITE&gt;/&lt;ACQUISITION&gt;/&lt;PRODUCTVERSION&gt;/param.yaml&quot;)</span></span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>p <span class="ot">&lt;-</span> <span class="fu">read_yaml</span>(<span class="fu">file.path</span>(indir, <span class="st">&quot;param.yaml&quot;</span>))</span>
 <span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="co"># Import software version</span></span>

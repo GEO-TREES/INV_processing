@@ -2,7 +2,7 @@
 
 This repository contains code to clean and process tree inventory data from GEO-TREES sites.
 
-Each directory in `./sites/` contains one or more acquisition sub-directories. Acquisitions are bundles of raw (L0) tree inventory data, which can be used together with a single airborne LiDAR (ALS) data acquisition to produce estimates of above-ground woody biomass density (AGBD) across the focal landscape of a site. 
+Each directory in `./site_config/` contains one or more acquisition sub-directories. Acquisitions are bundles of raw (L0) tree inventory data, which can be used together with a single airborne LiDAR (ALS) data acquisition to produce estimates of above-ground woody biomass density (AGBD) across the focal landscape of a site. 
 
 A tree inventory acquisition may comprise one or more discrete data collection events, e.g. the census of a group of plots within the site during a single field campaign. Acquisitions may include data from some or all plots within a site. Acquisitions should only contain one census per plot. Acquisitions are named according to the census year, i.e. the year of the mid-date of all stem measurements within the acquisition, e.g. `2024`. 
 
@@ -10,8 +10,8 @@ Crucially, censuses bundled within an acquisition should generally occur within 
 
 Each acquisition directory contains:
 
-* `./sites/<SITE>/<ACQUISITION>/01_fmt.R` - script to perform initial cleaning of raw (L0) data.
-* `./sites/<SITE>/<ACQUISITION>/<VERSION>/param.yaml` - processing parameters for each product version, e.g. `v1`, `v2`. See [Reproducibility](#reproducibility).
+* `./site_config/<SITE>/<ACQUISITION>/01_fmt.R` - script to perform initial cleaning of raw (L0) data.
+* `./site_config/<SITE>/<ACQUISITION>/<VERSION>/param.yaml` - processing parameters for each product version, e.g. `v1`, `v2`. See [Reproducibility](#reproducibility).
 
 `01_fmt.R` produces three files:
 
@@ -54,7 +54,7 @@ In the root directory there are additional scripts which process data from any s
 Other directories:
 
 * `./templates/` - column definitions and templates for L0 data files and `param.yaml`
-* `./network_conv/` - template scripts to convert data exported from ForestGEO, ForestPlots, and SEOSAW into L0 data files. To use one for a new site, copy it to `./sites/<SITE>/<ACQUISITION>/01_fmt.R` and check every line marked `TODO`
+* `./network_conv/` - template scripts to convert data exported from ForestGEO, ForestPlots, and SEOSAW into L0 data files. To use one for a new site, copy it to `./site_config/<SITE>/<ACQUISITION>/01_fmt.R` and check every line marked `TODO`
 * `./tests/` - tests for functions in `./func.R` and `./run.R`, including a run of the whole pipeline on example data
 * `./vignettes/` - documentation, see [Documentation](#documentation)
 
@@ -85,7 +85,7 @@ Key outputs from each site include:
 Run from the repository root. From the command line, with the path to one or more `param.yaml` files, the names of sites, or `--all` for all sites. `--clean` deletes the outputs of previous runs of this software version first, except the cache of taxonomic name matches. The exit status is not zero if a run fails:
 
 ```bash
-Rscript run.R ./sites/Paracou/2019/v1/param.yaml --clean
+Rscript run.R ./site_config/Paracou/2019/v1/param.yaml --clean
 ```
 
 ```bash
@@ -98,11 +98,11 @@ In an R session:
 source("./run.R")
 
 # One product version of an acquisition
-runSite("./sites/Paracou/2019/v1/param.yaml", clean = TRUE)
+runSite("./site_config/Paracou/2019/v1/param.yaml", clean = TRUE)
 
 # Repeat AGB error propagation and the steps after it, using the outputs of 
 # earlier steps from a previous run
-runSite("./sites/Paracou/2019/v1/param.yaml", from = "08_agb_mc")
+runSite("./site_config/Paracou/2019/v1/param.yaml", from = "08_agb_mc")
 
 # All product versions of some sites, or of all sites if `sites` is not given
 runs <- runSiteAll(sites = c("Bicuar", "Amacayacu"))

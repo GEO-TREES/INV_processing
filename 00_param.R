@@ -10,7 +10,7 @@
 # Load YAML file with parameters for one product version of an acquisition
 p <- yaml::read_yaml(p_file)
 
-# Acquisition directory, ./sites/<SITE>/<ACQUISITION>/, containing 01_fmt.R
+# Acquisition directory, ./site_config/<SITE>/<ACQUISITION>/, containing 01_fmt.R
 acq_dir <- dirname(dirname(p_file))
 
 # Load YAML file with software version
@@ -309,7 +309,7 @@ if (!is.null(param$als_date)) {
 if (basename(acq_dir) != param$acquisition_id ||
   basename(dirname(acq_dir)) != param$site_id) {
   warning("Location of ", p_file, " does not match `site_id` and `acquisition_id`, ",
-    "expected ./sites/", param$site_id, "/", param$acquisition_id, "/<VERSION>/param.yaml")
+    "expected ./site_config/", param$site_id, "/", param$acquisition_id, "/<VERSION>/param.yaml")
 }
 
 # Import column classes

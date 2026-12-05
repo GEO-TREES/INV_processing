@@ -14,7 +14,12 @@ p <- yaml::read_yaml(p_file)
 acq_dir <- dirname(dirname(p_file))
 
 # Load YAML file with software version
-software_version <- read_yaml("./version.yaml")
+# Directory of the pipeline code, set by `runSite()`. Paths of the parameters
+# file are relative to the working directory, the workspace
+if (!exists("code_dir")) {
+  code_dir <- "."
+}
+software_version <- read_yaml(file.path(code_dir, "version.yaml"))
 
 # Merge parameters lists
 param <- c(p, software_version)
@@ -28,7 +33,6 @@ param_name_vec <- c(
   "s3_dir",
   "out_dir",
   "raw_dir",
-  "raw_version",
   "height_method",
   "wd_method",
   "polygon_method",
@@ -42,11 +46,15 @@ param_name_vec <- c(
   "unmapped_method",
   "diam_error",
   "software_version",
-  "product_version",
   "rocrate"
 )
 
 # Define optional parameter names
+# `product_version` is the name of this version of the outputs, e.g. "v1", 
+# used in the names of output files. By default the name of the output
+# directory `out_dir`. Only letters, numbers, hyphens and underscores. In
+# file names its underscores are hyphens, as underscores separate the parts
+# of a file name
 # `quad_origin` is the alignment of the quadrat grid in each plot, see
 # ./07_quad.R: "centre" (default), "corner", or an offset [x, y] in metres
 # from the origin corner of each plot
@@ -54,7 +62,8 @@ param_name_vec <- c(
 # table, see ./02_taxa.R: "wfo" (default), they are matched to World Flora
 # Online, or "table", they are used as they are in the table
 # `missing_diam_method` is how live stems without a diameter measurement are
-# treated, see ./08_agb_mc.R: "impute" (default) or "exclude"
+# treated, see ./06_record_fil.R and ./08_agb_mc.R: "exclude" (default) or 
+# "impute"
 # `taper_method` is the correction of diameters measured away from 1.3 m to
 # their equivalent at 1.3 m, see `taperB()` in ./func.R: "none" (default),
 # "cushman2014" (Barro Colorado Island only), "cushman2021", or "custom"
@@ -87,6 +96,7 @@ param_name_vec <- c(
 # "custom", an equation or a model fitted with brms, see `crownCustom()` in
 # ./func.R
 param_optional_vec <- c(
+  "product_version",
   "quad_origin",
   "missing_diam_method",
   "taxon_method",
@@ -104,7 +114,7 @@ param_optional_vec <- c(
   "crown_custom"
 )
 
-# Define RO-Crate parameter names, `author_orcid` is optional
+# Define RO-Crate parameter names
 rocrate_name_vec <- c(
   "author_name",
   "author_email",
@@ -131,6 +141,10 @@ rocrate_missing <- setdiff(rocrate_name_vec, names(param$rocrate))
 if (length(rocrate_missing) > 0) {
   stop("Missing `rocrate` parameters in ", p_file, ": ", paste(rocrate_missing, collapse = ", "))
 }
+rocrate_extra <- setdiff(names(param$rocrate), rocrate_name_vec)
+if (length(rocrate_extra) > 0) {
+  warning("Unrecognised `rocrate` parameters in ", p_file, ": ", paste(rocrate_extra, collapse = ", "))
+}
 
 param_extra <- setdiff(names(param), c(param_name_vec, param_optional_vec))
 if (length(param_extra) > 0) {
@@ -152,13 +166,40 @@ for (i in names(param_choices)) {
   }
 }
 
-if (length(param$quad_dim) != 2 || !is.numeric(param$quad_dim)) {
-  stop("`quad_dim` must be two numbers, e.g. [50, 50]")
+# IDs are used in the names of directories and files
+for (i in c("site_id", "acquisition_id")) {
+  if (length(param[[i]]) != 1 || !grepl("^[A-Za-z0-9-]+$", as.character(param[[i]]))) {
+    stop("`", i, "` must only contain letters, numbers and hyphens, e.g. ",
+      if (i == "site_id") "\"PanamaCanal\"" else "\"2023\"")
+  }
 }
 
-if (length(param$raw_version) != 1 || !grepl("^[A-Za-z0-9-]+$", param$raw_version)) {
-  stop("`raw_version` must be a single version string, e.g. \"v1\", ",
-    "without underscores or dots")
+for (i in c("raw_dir", "out_dir")) {
+  if (length(param[[i]]) != 1 || !is.character(param[[i]]) || is.na(param[[i]]) || !nzchar(trimws(param[[i]]))) {
+    stop("`", i, "` must be the path of a directory, e.g. ",
+      if (i == "raw_dir") "\"./dat/sites/<SITE>/INV/<ACQUISITION>/L0/v1\"" else "\"./dat/sites/<SITE>/INV/<ACQUISITION>/v1\"")
+  }
+}
+
+# Name of this version of the outputs. Files written before this parameter
+# was added are named by the output directory, so that is the default
+if (is.null(param$product_version)) {
+  param$product_version <- gsub("[^A-Za-z0-9_-]+", "-", basename(param$out_dir))
+}
+param$product_version <- as.character(param$product_version)
+if (length(param$product_version) != 1 || is.na(param$product_version) ||
+  !grepl("^[A-Za-z0-9_-]+$", param$product_version)) {
+  stop("`product_version` must be a single name with only letters, numbers, ",
+    "hyphens and underscores, e.g. \"v1\"")
+}
+if (basename(param$out_dir) != param$product_version) {
+  message("`out_dir` ", param$out_dir, " is not named as `product_version` \"",
+    param$product_version, "\"")
+}
+
+if (length(param$quad_dim) != 2 || !is.numeric(param$quad_dim) ||
+  anyNA(param$quad_dim) || any(param$quad_dim <= 0)) {
+  stop("`quad_dim` must be two numbers > 0, e.g. [50, 50]")
 }
 
 if (length(param$outside_max_dist_m) != 1 || !is.numeric(param$outside_max_dist_m) ||
@@ -203,7 +244,7 @@ if (!identical(param$taxon_method, "wfo") && !identical(param$taxon_method, "tab
   stop("`taxon_method` must be one of: wfo, table")
 }
 if (is.null(param$missing_diam_method)) {
-  param$missing_diam_method <- "impute"
+  param$missing_diam_method <- "exclude"
 }
 if (!identical(param$missing_diam_method, "impute") &&
   !identical(param$missing_diam_method, "exclude")) {
@@ -315,35 +356,44 @@ if (basename(acq_dir) != param$acquisition_id ||
 }
 
 # Import column classes
-stem_cols <- read.csv("./templates/stem_cols.csv")
+stem_cols <- read.csv(file.path(code_dir, "templates", "stem_cols.csv"))
 stem_col_class <- setNames(stem_cols$class, stem_cols$column_name)
 
-plot_cols <- read.csv("./templates/plot_cols.csv")
+plot_cols <- read.csv(file.path(code_dir, "templates", "plot_cols.csv"))
 plot_col_class <- setNames(plot_cols$class, plot_cols$column_name)
 
-pt_cols <- read.csv("./templates/pt_cols.csv")
+pt_cols <- read.csv(file.path(code_dir, "templates", "pt_cols.csv"))
 pt_col_class <- setNames(pt_cols$class, pt_cols$column_name)
 
-height_cols <- read.csv("./templates/height_cols.csv")
+height_cols <- read.csv(file.path(code_dir, "templates", "height_cols.csv"))
 height_col_class <- setNames(height_cols$class, height_cols$column_name)
 
-wd_cols <- read.csv("./templates/wd_cols.csv")
+wd_cols <- read.csv(file.path(code_dir, "templates", "wd_cols.csv"))
 wd_col_class <- setNames(wd_cols$class, wd_cols$column_name)
 
-taxon_cols <- read.csv("./templates/taxon_cols.csv")
+taxon_cols <- read.csv(file.path(code_dir, "templates", "taxon_cols.csv"))
 taxon_col_class <- setNames(taxon_cols$class, taxon_cols$column_name)
 
-stem_dup_cols <- read.csv("./templates/stem_dup_cols.csv")
+stem_dup_cols <- read.csv(file.path(code_dir, "templates", "stem_dup_cols.csv"))
 stem_dup_col_class <- setNames(stem_dup_cols$class, stem_dup_cols$column_name)
 
-subplot_cols <- read.csv("./templates/subplot_cols.csv")
+subplot_cols <- read.csv(file.path(code_dir, "templates", "subplot_cols.csv"))
 subplot_col_class <- setNames(subplot_cols$class, subplot_cols$column_name)
 
 # Create sanitised software version string for filenames
 software_version_sanit <- gsub("\\.", "-", param$software_version)
 
-# Directory for all outputs of this software version
-ver_dir <- file.path(param$out_dir, software_version_sanit)
+# Directory for all outputs of this product version. The software version is
+# not in the path. It is in the names of the L1, L2 and L3 files, in their
+# RO-Crate metadata, written by ./11_brm.R, and in the site summary written 
+# by ./12_report.R. ./export.R copies the L1, L2 and L3 datasets to the 
+# directories of official GEO-TREES uploads, which have a level for the 
+# software version
+ver_dir <- param$out_dir
+
+# Label of the outputs in file names, e.g. "v1": the product version, with
+# underscores as hyphens, as underscores separate the parts of a file name
+out_label <- gsub("_", "-", param$product_version)
 
 # Directory for site reports, with tables and figures written by
 # ./12_report.R, and files written by other steps to check raw data and the

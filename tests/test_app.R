@@ -29,7 +29,7 @@ appValues <- function(...) {
 # Parameters as ./00_param.R reads them from a file written by the app
 paramCheck <- function(p, dir = tempfile()) {
   p_file <- file.path(dir, "site_config", p$site_id, p$acquisition_id, 
-    p$product_version, "param.yaml")
+    appOutLabel(p), "param.yaml")
   appParamWrite(p, p_file)
   e <- new.env(parent = globalenv())
   source("./func.R", local = e)
@@ -50,6 +50,43 @@ test_that("default choices give the parameters of the template", {
   # Every parameter the template sets is one the app knows
   expect_setequal(names(appParamDefault()), 
     setdiff(names(tmpl), "s3_dir"))
+})
+
+test_that("the output version names the parameters file and the default output directory", {
+  d <- appDirs("Site1", "2024", "v2")
+  expect_equal(d$out_dir, "./dat/sites/Site1/INV/2024/v2")
+  expect_equal(d$p_file, "./site_config/Site1/2024/v2/param.yaml")
+  expect_equal(d$raw_dir, "./dat/sites/Site1/INV/2024/L0/v1")
+  expect_equal(appDirs("Site1", "2024")$out_dir, "./dat/sites/Site1/INV/2024/v1")
+
+  p <- appParamBuild(appValues(product_version = "v2"))
+  expect_equal(p$product_version, "v2")
+  expect_equal(p$out_dir, "./dat/sites/Site1/INV/2024/v2")
+  expect_equal(paramCheck(p)$product_version, "v2")
+  # The output directory can have another name
+  p <- appParamBuild(appValues(product_version = "v2", out_dir = "./somewhere/else"))
+  expect_equal(p$out_dir, "./somewhere/else")
+  expect_message(e <- paramCheck(p), "is not named as `product_version`")
+  expect_equal(e$product_version, "v2")
+  expect_equal(e$out_dir, "./somewhere/else")
+  expect_error(appParamBuild(appValues(product_version = "v1.2")), "product_version")
+  # Underscores are allowed in the output version, not in the IDs
+  p <- appParamBuild(appValues(product_version = "v1_test"))
+  expect_equal(p$out_dir, "./dat/sites/Site1/INV/2024/v1_test")
+  expect_equal(paramCheck(p)$product_version, "v1_test")
+  expect_length(appParamFileCheck(p)$ignored, 0)
+  expect_error(appParamBuild(appValues(site_id = "Site_1")), "site_id")
+  expect_error(appParamBuild(appValues(product_version = "")), "product_version")
+
+  # A file written before `product_version` was added is named by its 
+  # output directory, as in ./00_param.R
+  old <- list(site_id = "Site1", acquisition_id = "2024", 
+    out_dir = "./dat/sites/Site1/INV/2024/big-quads")
+  v <- appParamValues(old)
+  expect_equal(v$product_version, "big-quads")
+  expect_equal(v$out_dir, "")
+  expect_equal(appOutLabel(list(product_version = "v3", out_dir = "./a/b")), "v3")
+  expect_equal(appOutLabel(list()), "v1")
 })
 
 test_that("parameters are written so that they read back the same", {
@@ -169,7 +206,8 @@ test_that("a parameters file which is loaded is kept", {
   for (f in list.files("./site_config", "^param\\.yaml$", recursive = TRUE, full.names = TRUE)) {
     base <- yaml::read_yaml(f)
     chk <- appParamFileCheck(base)
-    expect_true(all(names(chk$ignored) %in% "rocrate: author_orcid"), info = f)
+    expect_length(chk$ignored, 0)
+    if (length(chk$ignored) > 0) message(f, ": ", paste(names(chk$ignored), collapse = ", "))
     base <- chk$p
     p <- appParamBuild(appParamValues(base), base)
     # The app writes the defaults of optional parameters
@@ -501,7 +539,7 @@ test_that("only steps which use a changed parameter are run again", {
   expect_equal(appStepFrom(p2, p, "08_agb_mc", step_order), "07_quad")
   expect_equal(appStepFrom(p2, p, "03_wd", step_order), "04_height")
   p2 <- p
-  p2$raw_version <- "v2"
+  p2$raw_dir <- "./dat/sites/Site1/INV/2024/L0/v2"
   expect_equal(appStepFrom(p2, p, "08_agb_mc", step_order), "01_fmt")
   p2 <- p
   p2$agbd_diam_min_cm <- 5
@@ -535,10 +573,10 @@ test_that("uploaded tables are formatted and run", {
   on.exit(unlink(dir, recursive = TRUE), add = TRUE)
   data_dir <- "./vignettes/worked_example/data-raw/data"
   p <- appParamBuild(appValues(agbd_diam_min_cm = 0, 
-    raw_dir = file.path(dir, "L0"), out_dir = file.path(dir, "out")))
-  indir <- file.path(p$raw_dir, p$raw_version)
+    raw_dir = file.path(dir, "L0", "v1"), out_dir = file.path(dir, "out")))
+  indir <- p$raw_dir
   dir.create(indir, recursive = TRUE)
-  file.copy(file.path(data_dir, "wfo_cache.csv"), dir)
+  file.copy(file.path(data_dir, "wfo_cache.csv"), file.path(dir, "L0"))
 
   # Tables as a user may upload them: without the columns which can be 
   # filled in, with dates, with a column which is not in the template, and 
@@ -782,7 +820,14 @@ test_that("existing outputs and parameters files are found before they are overw
   writeLines("a", file.path(d, "wfo_cache.csv"))
   expect_equal(appOutputsExisting(d), 0)
   writeLines("a", file.path(d, "01_fmt", "stem.csv"))
-  writeLines("a", file.path(d, "log.txt"))
+  dir.create(file.path(d, "report"))
+  writeLines("a", file.path(d, "report", "site_summary.csv"))
+  expect_equal(appOutputsExisting(d), 2)
+  # Outputs are in the output directory itself, which can hold other files:
+  # only files in the directories written by the pipeline are outputs
+  writeLines("a", file.path(d, "notes.txt"))
+  dir.create(file.path(d, "L0"))
+  writeLines("a", file.path(d, "L0", "stem.csv"))
   expect_equal(appOutputsExisting(d), 2)
   f1 <- file.path(d, "a.yaml")
   f2 <- file.path(d, "b.yaml")
@@ -793,9 +838,6 @@ test_that("existing outputs and parameters files are found before they are overw
   writeLines(c("site_id: A", "nsim: 100"), f2)
   expect_true(appParamDiffers(f1, f2))
 })
-
-
-setwd(old_wd)
 
 test_that("appEqFileCheck() checks files of custom models", {
   f <- tempfile(fileext = ".csv")
@@ -1016,3 +1058,5 @@ test_that("repeat measurements can have dates as text, and quoted values are tri
   expect_true(is.numeric(x$measurement_date))
   expect_equal(floor(x$measurement_date), c(2024, 2024))
 })
+
+setwd(old_wd)

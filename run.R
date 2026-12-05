@@ -13,6 +13,13 @@
 #   Rscript run.R ./site_config/Paracou/2019/v1/param.yaml --clean
 #   Rscript run.R --sites=Bicuar,Amacayacu --clean
 #   Rscript run.R --all --clean
+#
+# Site configurations (./site_config/) and data (./dat/) are in the 
+# workspace, by default the working directory. A workspace can be any 
+# folder, outside the repository, e.g. from any directory:
+#   Rscript /path/to/INV_processing/run.R --workspace=~/geo-trees \
+#     site_config/Paracou/2019/v1/param.yaml --clean
+# Paths in param.yaml which start with ./ are relative to the workspace.
 
 # Load packages
 library(dplyr)
@@ -24,6 +31,30 @@ library(BIOMASS)
 library(yaml)
 library(rocrateR)
 library(ggplot2)
+
+#' Directory of the pipeline code, the directory of this script
+#'
+#' Found when this script is sourced, or run with Rscript, from any working
+#' directory. The code is read from here, and the workspace, with
+#' ./site_config/ and ./dat/, can be elsewhere, see `runSite()`
+#'
+inv_code_dir <- local({
+  f <- NULL
+  # source() keeps the path of the file in its frame
+  for (i in rev(sys.frames())) {
+    if (!is.null(i$ofile)) {
+      f <- i$ofile
+      break
+    }
+  }
+  # Rscript run.R
+  if (is.null(f)) {
+    arg <- grep("^--file=", commandArgs(trailingOnly = FALSE), value = TRUE)
+    # Rscript writes spaces in the path as ~+~
+    if (length(arg) > 0) f <- gsub("~+~", " ", sub("^--file=", "", arg[1]), fixed = TRUE)
+  }
+  normalizePath(if (is.null(f)) "." else dirname(f))
+})
 
 #' Processing steps, in the order they are run
 #'
@@ -178,21 +209,39 @@ stepRead <- function(x, name) {
     stop("Don't know how to read ", x$file))
 }
 
-#' Delete the outputs of previous runs of a software version
+#' Directories written by a run in the output directory
+#'
+#' Outputs are written to `out_dir` itself, so only these directories are
+#' the pipeline's: other files in `out_dir` are not counted as outputs, and 
+#' are not deleted by `cleanOutputs()`.
+#'
+#' @param ver_dir directory of all outputs of a product version, `out_dir`
+#'
+#' @return paths of the directories of the steps, of the L1, L2 and L3 
+#'     datasets, and of the report, which exist
+#'
+outputDirs <- function(ver_dir) {
+  d <- file.path(ver_dir, c(step_order, "L1", "L2", "L3", "report"))
+  d[dir.exists(d)]
+}
+
+#' Delete the outputs of previous runs of a product version
 #'
 #' The WFO cache, which stores choices made during interactive taxonomic name 
-#' matching, is kept.
+#' matching, is kept. Only the directories written by the pipeline are 
+#' emptied, see `outputDirs()`.
 #'
-#' @param ver_dir directory of all outputs of a software version
+#' @param ver_dir directory of all outputs of a product version, `out_dir`
 #'
 cleanOutputs <- function(ver_dir) {
   message("Deleting previous outputs...")
-  files_rem <- list.files(ver_dir, recursive = TRUE, full.names = TRUE, all.files = TRUE)
+  dirs_out <- outputDirs(ver_dir)
+  files_rem <- list.files(dirs_out, recursive = TRUE, full.names = TRUE, all.files = TRUE)
   files_rem <- files_rem[!basename(files_rem) %in% c("wfo_cache.csv", "wfo_cache.rds")]
   invisible(file.remove(files_rem))
 
   # Delete empty sub-directories, deepest first
-  dirs_rem <- setdiff(list.dirs(ver_dir, recursive = TRUE), ver_dir)
+  dirs_rem <- unlist(lapply(dirs_out, list.dirs, recursive = TRUE))
   for (i in dirs_rem[order(nchar(dirs_rem), decreasing = TRUE)]) {
     if (length(list.files(i, all.files = TRUE, no.. = TRUE)) == 0) {
       unlink(i, recursive = TRUE)
@@ -216,6 +265,12 @@ cleanOutputs <- function(ver_dir) {
 #'
 wfoCacheLoad <- function(e) {
   wfo_path <- file.path(dirname(e$param$raw_dir), "wfo_cache.csv")
+  # Before `raw_version` was retired, `raw_dir` was one directory up
+  wfo_before <- file.path(dirname(dirname(e$param$raw_dir)), "wfo_cache.csv")
+  if (!file.exists(wfo_path) && file.exists(wfo_before)) {
+    message("Copying ", wfo_before, " to ", wfo_path)
+    file.copy(wfo_before, wfo_path)
+  }
   if (isTRUE(getOption("inv.wfo_fresh"))) {
     if (file.exists(wfo_path)) {
       wfo_prev <- file.path(dirname(wfo_path), "wfo_cache_previous.csv")
@@ -249,7 +304,8 @@ wfoCacheLoad <- function(e) {
 #' prompt, so it can be used in scripts and scheduled jobs.
 #'
 #' @param p_file path to the parameters file, 
-#'     ./site_config/<SITE>/<ACQUISITION>/<VERSION>/param.yaml
+#'     ./site_config/<SITE>/<ACQUISITION>/<VERSION>/param.yaml. A relative 
+#'     path is relative to `workspace`
 #' @param clean logical, if TRUE the outputs of previous runs of this software 
 #'     version are deleted first, except the WFO cache
 #' @param batch logical, if TRUE ambiguous taxonomic names are not prompted 
@@ -258,19 +314,33 @@ wfoCacheLoad <- function(e) {
 #'     `step_order`, e.g. `from = "08_agb_mc"` to repeat AGB error propagation 
 #'     and the steps after it, using the outputs of earlier steps from a 
 #'     previous run
+#' @param workspace directory with ./site_config/ and ./dat/, by default the
+#'     working directory. The run is done in this directory, so relative 
+#'     paths in the parameters file are relative to it. The code is read 
+#'     from `inv_code_dir`, the directory of this script
 #'
 #' @return invisibly, a list with the parameters `param`, the directory of 
 #'     outputs `ver_dir`, the directories of the L1, L2 and L3 datasets 
 #'     `L_dir`, and the run time of each step in seconds `step_time`
 #'
 runSite <- function(p_file, clean = FALSE, batch = !interactive(), 
-  from = NULL, to = NULL) {
+  from = NULL, to = NULL, workspace = getwd()) {
 
-  if (!file.exists("./func.R") || !file.exists("./00_param.R")) {
-    stop("Run from the root of the INV_processing repository, not: ", getwd())
+  code_dir <- inv_code_dir
+  if (!file.exists(file.path(code_dir, "func.R")) || 
+    !file.exists(file.path(code_dir, "00_param.R"))) {
+    stop("Code of the pipeline not found in ", code_dir, 
+      ". Source ./run.R from the INV_processing repository")
   }
+  if (length(workspace) != 1 || !dir.exists(workspace)) {
+    stop("Workspace not found: ", workspace)
+  }
+  workspace <- normalizePath(workspace)
+  wd_old <- setwd(workspace)
+  on.exit(setwd(wd_old), add = TRUE)
   if (length(p_file) != 1 || !file.exists(p_file)) {
-    stop("Parameters file not found: ", p_file)
+    stop("Parameters file not found: ", p_file, 
+      if (!grepl("^(/|~|[A-Za-z]:)", p_file)) paste0(" in the workspace ", workspace))
   }
 
   # Steps to run
@@ -300,10 +370,15 @@ runSite <- function(p_file, clean = FALSE, batch = !interactive(),
   # Environment of the run, with functions, parameters, column classes of
   # data tables and output directories
   e <- new.env(parent = globalenv())
-  source("./func.R", local = e)
+  e$code_dir <- code_dir
+  e$workspace <- workspace
+  source(file.path(code_dir, "func.R"), local = e)
   e$p_file <- p_file
+  if (workspace != normalizePath(code_dir)) {
+    message("Workspace: ", workspace)
+  }
   message("Parameters: ", p_file)
-  source("./00_param.R", local = e)
+  source(file.path(code_dir, "00_param.R"), local = e)
 
   if (clean) {
     cleanOutputs(e$ver_dir)
@@ -322,8 +397,8 @@ runSite <- function(p_file, clean = FALSE, batch = !interactive(),
 
     # Download all files for this version of the raw data
     e$s3Download(s3_client, bucket, 
-      prefix = file.path(e$param$s3_dir, e$param$raw_version),
-      dest = file.path(e$param$raw_dir, e$param$raw_version))
+      prefix = e$param$s3_dir,
+      dest = e$param$raw_dir)
   }
 
   # Create BIOMASS cache
@@ -333,9 +408,9 @@ runSite <- function(p_file, clean = FALSE, batch = !interactive(),
     BIOMASS::cacheManager(i)
   }
 
-  # Raw data are versioned, in `raw_dir`/`raw_version`, so that outputs can be
-  # reproduced after raw data are corrected
-  e$indir <- file.path(e$param$raw_dir, e$param$raw_version)
+  # Raw data, e.g. ./dat/sites/<SITE>/INV/<ACQUISITION>/L0/v1. Corrected raw
+  # data go in a new directory, so that outputs can be reproduced
+  e$indir <- e$param$raw_dir
   if ("01_fmt" %in% step_run && !dir.exists(e$indir)) {
     stop("Raw data directory not found: ", e$indir)
   }
@@ -371,7 +446,7 @@ runSite <- function(p_file, clean = FALSE, batch = !interactive(),
     script <- if (s == "01_fmt") {
       file.path(e$acq_dir, "01_fmt.R") 
     } else {
-      paste0("./", s, ".R")
+      file.path(code_dir, paste0(s, ".R"))
     }
     t0 <- Sys.time()
     e$runFn(script, es)
@@ -400,13 +475,20 @@ runSite <- function(p_file, clean = FALSE, batch = !interactive(),
 #' @param sites optional names of sites, to run only the parameters files in
 #'     ./site_config/<SITE>/. The <SITE> directory is matched exactly, so e.g. 
 #'     "Paracou" does not match "Paracou2"
-#' @param clean,batch passed to `runSite()`. By default previous outputs are 
-#'     deleted, and ambiguous taxonomic names are not prompted for
+#' @param clean,batch,workspace passed to `runSite()`. By default previous 
+#'     outputs are deleted, ambiguous taxonomic names are not prompted for, 
+#'     and the workspace is the working directory
 #'
 #' @return data frame with one row per parameters file: `p_file`, `status`
 #'     ("ok" or "error"), the error `message` if any, and the run time `mins`
 #'
-runSiteAll <- function(p_files = NULL, sites = NULL, clean = TRUE, batch = TRUE) {
+runSiteAll <- function(p_files = NULL, sites = NULL, clean = TRUE, batch = TRUE,
+  workspace = getwd()) {
+  if (!dir.exists(workspace)) {
+    stop("Workspace not found: ", workspace)
+  }
+  wd_old <- setwd(workspace)
+  on.exit(setwd(wd_old), add = TRUE)
   if (is.null(p_files)) {
     p_files <- list.files("./site_config", "^param\\.yaml$", recursive = TRUE, full.names = TRUE)
   }
@@ -420,7 +502,7 @@ runSiteAll <- function(p_files = NULL, sites = NULL, clean = TRUE, batch = TRUE)
   out <- lapply(p_files, function(i) {
     t0 <- Sys.time()
     msg <- tryCatch({
-      runSite(i, clean = clean, batch = batch)
+      runSite(i, clean = clean, batch = batch, workspace = ".")
       NA_character_
     }, error = function(err) conditionMessage(err))
     data.frame(
@@ -444,33 +526,38 @@ runSiteAll <- function(p_files = NULL, sites = NULL, clean = TRUE, batch = TRUE)
 if (!interactive() && sys.nframe() == 0) {
   args <- commandArgs(trailingOnly = TRUE)
   usage <- paste0(
-    "Usage, from the repository root:\n",
-    "  Rscript run.R <param.yaml> [<param.yaml> ...] [--clean]\n",
-    "  Rscript run.R --sites=<SITE>[,<SITE> ...] [--clean]\n",
-    "  Rscript run.R --all [--clean]\n",
-    "--clean deletes the outputs of previous runs first")
+    "Usage:\n",
+    "  Rscript run.R <param.yaml> [<param.yaml> ...] [--clean] [--workspace=<DIR>]\n",
+    "  Rscript run.R --sites=<SITE>[,<SITE> ...] [--clean] [--workspace=<DIR>]\n",
+    "  Rscript run.R --all [--clean] [--workspace=<DIR>]\n",
+    "--clean deletes the outputs of previous runs first\n",
+    "--workspace is the directory with site_config/ and dat/, by default the\n",
+    "  working directory. Parameters files are relative to it")
 
   opt <- args[startsWith(args, "--")]
   p_files <- args[!startsWith(args, "--")]
   sites <- sub("^--sites=", "", opt[startsWith(opt, "--sites=")])
-  opt_bad <- setdiff(opt, c("--clean", "--all", opt[startsWith(opt, "--sites=")]))
+  workspace <- sub("^--workspace=", "", opt[startsWith(opt, "--workspace=")])
+  opt_bad <- setdiff(opt, c("--clean", "--all", opt[startsWith(opt, "--sites=")],
+    opt[startsWith(opt, "--workspace=")]))
   # One of: parameters files, --sites, --all
   n_mode <- (length(p_files) > 0) + (length(sites) > 0) + ("--all" %in% opt)
-  if (length(opt_bad) > 0 || n_mode != 1 || length(sites) > 1) {
+  if (length(opt_bad) > 0 || n_mode != 1 || length(sites) > 1 || length(workspace) > 1) {
     message(usage)
     quit(status = 2)
   }
   clean <- "--clean" %in% opt
+  workspace <- if (length(workspace) == 1) path.expand(workspace) else getwd()
 
   if (length(p_files) == 1) {
     # One run. An error stops R with a non-zero exit status
-    runSite(p_files, clean = clean)
+    runSite(p_files, clean = clean, workspace = workspace)
   } else {
     # Several runs. The exit status is 1 if any failed
     runs <- runSiteAll(
       p_files = if (length(p_files) > 0) p_files,
       sites = if (length(sites) > 0) strsplit(sites, ",")[[1]],
-      clean = clean)
+      clean = clean, workspace = workspace)
     print(runs[, c("p_file", "status", "mins")])
     if (any(runs$status == "error")) {
       quit(status = 1)

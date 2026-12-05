@@ -3,8 +3,9 @@
 # Last updated: 2026-10-21
 
 # Select stems used to estimate AGB, see `recordFilter()` in ./func.R.
-# Stems without coordinates are kept, and are assigned to quadrats at random
-# during AGB error propagation in ./08_agb_mc.R. If `missing_diam_method` is
+# Stems without coordinates are kept. If `unmapped_method` is "random", they
+# are assigned to quadrats at random during AGB error propagation in 
+# ./08_agb_mc.R. If `missing_diam_method` is
 # "impute", stems without a diameter are kept, and their diameters are 
 # imputed during AGB error propagation. Dead stems and fallen stems with a 
 # diameter are kept, and have AGB estimates

@@ -120,12 +120,13 @@ stopifnot(all(!is.na(L3_quad$AGBD_stand_ci_upper)))
 # Check not all AGBD estimates should be zero
 stopifnot(!all(L3_quad$AGBD_stand_estimate == 0))
 
-# Construct output filenames
+# Construct output filenames, from the levels of the directories of official
+# GEO-TREES uploads, see ./export.R
 L1_filename <- paste(
     param$site_id, 
     "INV", 
     param$acquisition_id, 
-    param$product_version,
+    out_label,
     software_version_sanit, 
     "L1", 
   sep = "_")
@@ -134,7 +135,7 @@ L2_filename <- paste(
     param$site_id, 
     "INV", 
     param$acquisition_id, 
-    param$product_version,
+    out_label,
     software_version_sanit, 
     "L2", 
   sep = "_")
@@ -143,7 +144,7 @@ L3_filename <- paste(
     param$site_id, 
     "INV", 
     param$acquisition_id, 
-    param$product_version,
+    out_label,
     software_version_sanit, 
     "L3", 
   sep = "_")
@@ -168,13 +169,9 @@ rocrateId <- function(x) {
   paste0("#", gsub("^-|-$", "", gsub("[^a-z0-9]+", "-", tolower(x))))
 }
 
-# Author, identified by ORCID if provided
+# Author, identified by their name
 me <- entity(
-  x = if (!is.null(param$rocrate$author_orcid)) {
-    param$rocrate$author_orcid 
-  } else { 
-    rocrateId(param$rocrate$author_name)
-  },
+  x = rocrateId(param$rocrate$author_name),
   type = "Person",
   name = param$rocrate$author_name,
   email = param$rocrate$author_email
@@ -195,7 +192,7 @@ lic <- entity(
 
 # Input directory
 indir <- entity(
-  x = paste0(file.path(param$raw_dir, param$raw_version), "/"),
+  x = paste0(param$raw_dir, "/"),
   type = "Dataset",
   description = "Directory containing raw L0 data."
 )
@@ -312,6 +309,7 @@ rocrate_list <- lapply(names(L_outfile_list), function(x) {
   rc %>%
     add_entity_value(id = "./", key = "author", value = list(`@id` = me$`@id`)) %>%
     add_entity_value(id = "./", key = "license", value = list(`@id` = lic$`@id`)) %>%
+    add_entity_value(id = "./", key = "version", value = param$product_version) %>%
     add_entity_value(id = "./", key = "hasPart", 
       value = c(
         list(

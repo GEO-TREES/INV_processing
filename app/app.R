@@ -5,7 +5,8 @@
 # upload the data tables, choose the methods of each processing step, and
 # look at the results of each step. Every choice is written to the
 # parameters file of the acquisition,
-# ./site_config/<SITE>/<ACQUISITION>/<VERSION>/param.yaml, and the steps are run
+# ./site_config/<SITE>/<ACQUISITION>/<VERSION>/param.yaml, where <VERSION> is
+# the name of the version of the outputs, `product_version`, and the steps are run
 # with `runSite()` in ./run.R, as they are without the app. So the run can be
 # repeated exactly afterwards: Rscript run.R <param.yaml> --clean
 
@@ -31,11 +32,39 @@ if (!file.exists("./run.R") || !file.exists("./func.R")) {
 }
 app_root <- normalizePath(getwd())
 
+# Workspace: the directory with ./site_config/ and ./dat/, where the app
+# writes parameters files, uploaded tables and outputs. It is chosen on the
+# Data page, and kept in `app_ws_file` for the next start of the app. By 
+# default the repository root. It can also be set before starting the app:
+#   options(inv.workspace = "~/geo-trees")
+#   shiny::runApp("/path/to/INV_processing/app")
+app_ws_file <- file.path(tools::R_user_dir("INV_processing", "config"), "workspace.txt")
+app_ws <- getOption("inv.workspace", Sys.getenv("INV_WORKSPACE", ""))
+if (!nzchar(app_ws) && file.exists(app_ws_file)) {
+  app_ws <- readLines(app_ws_file, n = 1, warn = FALSE)
+  if (length(app_ws) == 0 || !dir.exists(app_ws)) {
+    app_ws <- ""
+  }
+}
+if (!nzchar(app_ws)) {
+  app_ws <- app_root
+}
+if (!dir.exists(app_ws)) {
+  dir.create(app_ws, recursive = TRUE)
+  message("Created the workspace ", app_ws)
+}
+app_ws <- normalizePath(app_ws)
+message("Workspace: ", app_ws)
+
 source("./app/param.R")
 source("./app/fmt.R")
 source("./app/help.R")
 source("./app/preview.R")
 source("./app/taxa.R")
+# Pages to format raw tables, and their checks
+source("./app/raw.R")
+source("./app/check.R")
+source("./app/raw_ui.R")
 
 # Uploads of up to 500 MB, stem tables of large plots are large
 options(shiny.maxRequestSize = 500 * 1024^2)
@@ -46,7 +75,7 @@ app_cols <- lapply(app_tables, function(x) {
 })
 
 # Example data, of the worked example in ./vignettes/
-app_example_dir <- "./vignettes/worked_example/data-raw/data"
+app_example_dir <- file.path(app_root, "vignettes/worked_example/data-raw/data")
 app_example <- c(plot = "plot.csv", pt = "pt.csv", stem = "stem.csv",
   taxon = "taxa.csv", height = "hd.csv", wd = "wd.csv", stem_dup = "stem_dup.csv",
   subplot = "subplot.csv")
@@ -142,7 +171,7 @@ app_pages <- list(
 # and to fill them from a parameters file
 app_inputs <- c(
   site_id = "text", acquisition_id = "text", product_version = "text",
-  raw_version = "text", raw_dir = "text", out_dir = "text",
+  raw_dir = "text", out_dir = "text",
   taper_species = "textarea",
   author_name = "text", author_email = "text", affiliation = "text",
   agbd_diam_min_cm = "numeric", include_broken = "checkbox",
@@ -191,11 +220,11 @@ eqUI <- function(id, what, formula, parameters, sigma = NULL, units = FALSE,
   has_model <- "model" %in% adv
   how_id <- paste0(id, "_how")
   # Shown for an equation, and for a fitted model, see `how`
-  when <- function(what, ...) {
+  when <- function(side, ...) {
     if (!has_model) {
-      return(if (what == "text") tagList(...))
+      return(if (side == "text") tagList(...))
     }
-    conditionalPanel(sprintf("input['%s'] %s 'model'", how_id, if (what == "model") "==" else "!="), ...)
+    conditionalPanel(sprintf("input['%s'] %s 'model'", how_id, if (side == "model") "==" else "!="), ...)
   }
   par_adv <- setdiff(adv, "model")
   div(class = "eq-box",
@@ -251,7 +280,7 @@ eqUI <- function(id, what, formula, parameters, sigma = NULL, units = FALSE,
 dirInput <- function(id, label) {
   div(class = "dir-input",
     textInput(id, L(label, id), "", width = "100%",
-      placeholder = appDirs("<site ID>", "<acquisition ID>", "<product version>")[[id]]),
+      placeholder = appDirs("<site ID>", "<acquisition ID>")[[id]]),
     actionButton(paste0(id, "_browse"), "Browse", class = "btn-outline-secondary",
       title = "Choose a folder on this computer"))
 }
@@ -278,7 +307,6 @@ pvUI <- function(id, title, note = NULL, height = "340px") {
   card(card_header(title),
     uiOutput(paste0("pv_", id, "_group")),
     plotOutput(paste0("pv_", id), height = height),
-    uiOutput(paste0("pv_note_", id)),
     if (!is.null(note)) hint(note))
 }
 
@@ -422,8 +450,24 @@ ui <- page_sidebar(
         fileInput("load_upload", "Upload param.yaml file",
           accept = c(".yaml", ".yml"), width = "100%"),
         uiOutput("load_summary")),
+      card(card_header("Where files are kept"),
+        p("Specify a workspace folder for the app to store uploaded parameters, raw data tables and outputs."),
+        div(class = "dir-input",
+          textInput("workspace", "Workspace", app_ws, width = "100%"),
+          actionButton("workspace_browse", "Browse", class = "btn-outline-secondary",
+            title = "Choose a folder on this computer"),
+          actionButton("workspace_use", "Use this folder", class = "btn-outline-primary")),
+        dirInput("raw_dir", "Directory in workspace where uploaded tables are saved"),
+        dirInput("out_dir", "Directory in workspace where outputs are saved"),
+        uiOutput("site_paths")),
       uiOutput("data_mode"),
       conditionalPanel("output.upload_mode == 'app'",
+        card(card_header("Tables in another format (optional)"),
+          p("If the raw data tables are not in the GEO-TREES format",
+            "it can be formatted here first. The",
+            "tables which are made are then listed below, as if they had been uploaded."),
+          div(actionButton("raw_open", "Format raw data", class = "btn-outline-primary")),
+          uiOutput("raw_note")),
         p("Upload data tables as .csv files, in the",
           "GEO-TREES L0 data format. Plot metadata, GNSS survey points, and stem",
           "measurement tables are required."),
@@ -440,27 +484,18 @@ ui <- page_sidebar(
           })))),
       pageFoot("data")),
 
+    # Pages to format raw tables, opened from the Data page, see ./raw_ui.R
+    nav_panel_hidden("raw", rawUI("raw")),
+
     nav_panel_hidden("site",
       h3("Site and acquisition"),
       card(card_header("Acquisition"),
-        layout_columns(col_widths = c(6, 6),
+        layout_columns(col_widths = c(4, 4, 4),
           textInput("site_id", L("Site ID", "site_id", req = TRUE), "", placeholder = "e.g. PanamaCanal"),
-          textInput("acquisition_id", L("Acquisition ID", "acquisition_id", req = TRUE), "", placeholder = "e.g. 2023")),
-        uiOutput("id_note"),
-        layout_columns(col_widths = c(6, 6),
-          textInput("product_version", L("Product version", "product_version", req = TRUE), "", placeholder = "e.g. v1"),
-          textInput("raw_version", L("Raw data version", "raw_version", req = TRUE), "", placeholder = "e.g. v1")),
-        hint("Use a new product version to process the same data with other",
-          "choices, and a new raw data version when the raw data are corrected,",
-          "so that earlier outputs can still be reproduced."),
-        h6(class = "mt-3", "Where files are kept"),
-        uiOutput("site_paths"),
-        dirInput("raw_dir", "Directory where the uploaded tables are saved"),
-        dirInput("out_dir", "Output directory"),
-        hint("These are filled in once the IDs above are given, so there is usually",
-          "nothing to change. To use another folder, type its path or choose",
-          "it with Browse. Empty a box to go back to the default. Paths",
-          "which start with ./ are relative to the repository root.")),
+          textInput("acquisition_id", L("Acquisition ID", "acquisition_id", req = TRUE), "", placeholder = "e.g. 2023"),
+          textInput("product_version", L("Output version", "product_version", req = TRUE), "v1", placeholder = "e.g. v1")),
+        uiOutput("version_note"),
+        uiOutput("id_note")),
       card(card_header("Author of the outputs"),
         layout_columns(col_widths = c(6, 6),
           textInput("author_name", L("Name", "author_name", req = TRUE), ""),
@@ -493,7 +528,7 @@ ui <- page_sidebar(
         checkboxInput("include_broken", L("Include stems broken above the point of measurement", "include_broken"), TRUE),
         uiOutput("broken_info"),
         selectizeInput("growth_form_exclude", L("Growth forms to exclude", "growth_form_exclude"),
-          choices = app_growth_forms, selected = c("strangler", "liana"),
+          choices = app_growth_forms, selected = character(0),
           multiple = TRUE, options = list(create = TRUE), width = "100%"),
         uiOutput("growth_note"),
         radioButtons("missing_diam_method", L("Living stems without a diameter", "missing_diam_method"),
@@ -745,11 +780,13 @@ ui <- page_sidebar(
 
 server <- function(input, output, session) {
 
-  # shiny runs the app in ./app, the pipeline uses paths relative to the
-  # repository root
-  setwd(app_root)
+  # shiny runs the app in ./app. Paths of the parameters file are relative to
+  # the workspace, and the code is read from `app_root`
+  setwd(app_ws)
 
   rv <- reactiveValues(
+    # Workspace, see `wsSet()`
+    ws = app_ws,
     page = "data",
     # Parameters of a parameters file which was loaded
     base = NULL,
@@ -757,11 +794,14 @@ server <- function(input, output, session) {
     up = list(),
     # Process of the run, its log file, and what it runs
     proc = NULL, log_file = NULL, run = NULL, eq_file_tick = 0, eq_file_err = list(),
-    # "idle", "running", "ok" or "error"
+    # "idle", "running", "ok", "error" or "cancelled"
     state = "idle",
     log = character(0),
     # Directories filled in from the IDs
     rm = list(), auto_dir = list(), auto_id = list(), plot_ids = NULL, example = FALSE,
+    # Directory of the raw tables, mapping and flags of tables which were
+    # formatted from raw tables, kept with the tables. See ./raw_ui.R
+    raw_src = NULL,
     # Last step which finished, with the parameters it used
     step_done = NULL, p_done = NULL,
     # Has the full run finished, with these parameters?
@@ -796,13 +836,14 @@ server <- function(input, output, session) {
     ff <- fromFile()
     tagList(lapply(seq_along(app_pages), function(i) {
       id <- names(app_pages)[i]
-      tags$a(class = paste("step-link", if (rv$page == id) "active"), href = "#",
+      # The pages to format raw tables are part of the Data page
+      tags$a(class = paste("step-link",
+        if (rv$page == id || (id == "data" && rv$page == "raw")) "active"), href = "#",
         onclick = sprintf(
           "Shiny.setInputValue('nav_to', '%s', {priority: 'event'}); return false;", id),
         span(class = "step-mark",
           if (pageDone(id)) "\u2713" else
-            if (isTRUE(ff[id])) "\u25cf" else
-            if (pageDone(id)) "\u2713" else paste0(i, ".")),
+            if (isTRUE(ff[id])) "\u25cf" else paste0(i, ".")),
         app_pages[[id]]$title,
         if (isTRUE(ff[id]) && !pageDone(id))
           tags$small(class = "text-muted", " from file"))
@@ -858,12 +899,9 @@ server <- function(input, output, session) {
   # Parameters from the inputs, or NULL with a notification if a value is
   # not valid. `site_only` only checks the inputs of the Site and acquisition page
   paramNow <- function(notify = FALSE, site_only = FALSE) {
-    tryCatch({
-      p <- appParamBuild(inputValues(), rv$base)
-      p
-    }, error = function(e) {
+    tryCatch(appParamBuild(inputValues(), rv$base), error = function(e) {
       msg <- conditionMessage(e)
-      site_msg <- grepl("site_id|acquisition_id|product_version|raw_version|author|affiliation|license", msg)
+      site_msg <- grepl("site_id|acquisition_id|product_version|author|affiliation|license", msg)
       if (site_only && !site_msg) {
         return(list())
       }
@@ -875,32 +913,73 @@ server <- function(input, output, session) {
   }
   param <- reactive(paramNow())
 
+  # Choose the workspace. Paths which start with ./ are relative to it, so
+  # the app works in it, and it is kept for the next start of the app
+  wsSet <- function(path) {
+    path <- path.expand(trimws(path))
+    if (!nzchar(path) || !grepl("^(/|[A-Za-z]:[/\\\\])", path)) {
+      showNotification("Type the full path of the workspace folder, or choose it with Browse.",
+        type = "warning", duration = 8)
+      return(invisible(FALSE))
+    }
+    if (!dir.exists(path) && !dir.create(path, recursive = TRUE, showWarnings = FALSE)) {
+      showNotification(paste("The folder could not be created:", path), type = "error")
+      return(invisible(FALSE))
+    }
+    path <- normalizePath(path)
+    app_ws <<- path
+    setwd(path)
+    dir.create(dirname(app_ws_file), recursive = TRUE, showWarnings = FALSE)
+    try(writeLines(path, app_ws_file), silent = TRUE)
+    rv$ws <- path
+    updateTextInput(session, "workspace", value = path)
+    showNotification(paste("Workspace:", path), type = "message")
+    invisible(TRUE)
+  }
+  # The form can keep an old value after a reload
+  updateTextInput(session, "workspace", value = app_ws)
+  observeEvent(input$workspace_use, wsSet(input$workspace))
+  observeEvent(input$workspace_browse, {
+    path <- tryCatch(appDirChoose("Workspace folder", start = rv$ws), error = function(e) e)
+    if (inherits(path, "error")) {
+      showNotification(paste("A folder dialog could not be opened, so type",
+        "the path of the folder in the box."), type = "warning", duration = 8)
+    } else if (!is.null(path)) {
+      wsSet(path)
+    }
+  })
+
   # Directories of the acquisition, from the inputs of the Site and
   # acquisition page alone. They must not follow the other pages: the tables
   # read from these directories decide which inputs other pages have, see
   # `allomNeed()`, so following every input can go round in circles
   dirs <- reactive({
-    p <- lapply(setNames(nm = c("site_id", "acquisition_id", "product_version",
-      "raw_version", "raw_dir", "out_dir")), function(i) trimws(input[[i]] %||% ""))
-    if (!all(vapply(p[1:4], appIdOk, logical(1)))) {
+    rv$ws
+    p <- lapply(setNames(nm = c("site_id", "acquisition_id", "product_version", 
+      "raw_dir", "out_dir")), function(i) trimws(input[[i]] %||% ""))
+    if (!all(vapply(p[1:2], appIdOk, logical(1))) || !appVersionOk(p$product_version)) {
       return(NULL)
     }
+    # The parameters file and the default output directory are named by the
+    # version of the outputs
     d <- appDirs(p$site_id, p$acquisition_id, p$product_version)
     for (i in c("raw_dir", "out_dir")) {
       if (!nzchar(p[[i]])) {
         p[[i]] <- d[[i]]
       }
     }
-    ver_dir <- file.path(p$out_dir, gsub("\\.", "-", app_software_version))
-    c(d, list(indir = file.path(p$raw_dir, p$raw_version), ver_dir = ver_dir,
+    # Outputs are written to the output directory itself, as in ./00_param.R
+    ver_dir <- p$out_dir
+    c(d, list(indir = p$raw_dir, ver_dir = ver_dir,
       report_dir = file.path(ver_dir, "report"),
       fmt = file.path(d$acq_dir, "01_fmt.R")))
   })
 
   # Directories follow the IDs, unless the user has typed other directories
   idDirs <- reactive({
-    ids <- list(input$site_id, input$acquisition_id, input$product_version)
-    if (!all(vapply(ids, appIdOk, logical(1)))) {
+    rv$ws
+    ids <- list(input$site_id, input$acquisition_id, trimws(input$product_version %||% ""))
+    if (!all(vapply(ids[1:2], appIdOk, logical(1))) || !appVersionOk(ids[[3]])) {
       return(NULL)
     }
     appDirs(ids[[1]], ids[[2]], ids[[3]])
@@ -919,10 +998,11 @@ server <- function(input, output, session) {
   # Until the IDs are valid the boxes are empty, and show the default
   # directory in grey, with the IDs which are known
   observe({
-    ids <- list(input$site_id, input$acquisition_id, input$product_version)
-    alt <- c("<site ID>", "<acquisition ID>", "<product version>")
-    ids <- lapply(1:3, function(i) if (appIdOk(ids[[i]])) ids[[i]] else alt[i])
-    d <- appDirs(ids[[1]], ids[[2]], ids[[3]])
+    ids <- list(input$site_id, input$acquisition_id)
+    alt <- c("<site ID>", "<acquisition ID>")
+    ids <- lapply(1:2, function(i) if (appIdOk(ids[[i]])) ids[[i]] else alt[i])
+    ver <- trimws(input$product_version %||% "")
+    d <- appDirs(ids[[1]], ids[[2]], if (appVersionOk(ver)) ver else "v1")
     for (i in c("raw_dir", "out_dir")) {
       updateTextInput(session, i, placeholder = d[[i]])
     }
@@ -948,24 +1028,62 @@ server <- function(input, output, session) {
         showNotification(paste("A folder dialog could not be opened, so type",
           "the path of the folder in the box."), type = "warning", duration = 8)
       } else if (!is.null(path)) {
-        updateTextInput(session, i, value = appDirRel(path, app_root))
+        updateTextInput(session, i, value = appDirRel(path, app_ws))
       }
     })
   })
 
   output$site_paths <- renderUI({
-    d <- idDirs()
+    d <- dirs()
     if (is.null(d)) {
-      return(hint("Enter the IDs and the product version above to see where files are kept."))
+      return(hint("Once the site and acquisition IDs are known, the files of the run are listed here."))
     }
-    raw_version <- if (appIdOk(input$raw_version)) input$raw_version else "<raw data version>"
-    raw_dir <- if (nzchar(trimws(input$raw_dir))) trimws(input$raw_dir) else d$raw_dir
-    out_dir <- if (nzchar(trimws(input$out_dir))) trimws(input$out_dir) else d$out_dir
+    rv$data_tick
+    out_dir <- d$ver_dir
+    ver <- trimws(input$product_version %||% "")
+    # Where a relative path is
+    where <- function(path) {
+      if (grepl("^(/|~|[A-Za-z]:)", path)) "" else tagList(" in the workspace ", code(rv$ws))
+    }
+    raw_found <- dir.exists(d$indir)
+    raw_msg <- if (uploadMode() == "script") {
+      tagList("The format script ", code(d$fmt), " reads the raw data in ", code(d$indir),
+        if (raw_found) ", which is found." else ", which is not found.")
+    } else if (raw_found) {
+      tagList("The raw data directory ", code(d$indir), " was found", where(d$indir),
+        tags$ul(class = "mb-0", lapply(names(app_tables), function(i) {
+          x <- app_tables[[i]]
+          found <- file.exists(file.path(d$indir, x$file))
+          # Made by the format step from raw tables saved with their mapping
+          from_raw <- !found && i %in% names(rawSaved(d$indir))
+          up <- !is.null(rv$up[[i]])
+          tags$li(class = if (found || from_raw) "text-success" else if (!up && x$required) "text-danger",
+            if (found || from_raw) "\u2713 " else "\u2717 ", x$label, " (", code(x$file), ")",
+            if (from_raw && !up) tagList(": formatted from the raw tables, with ", code(app_raw_map))
+            else if ((found || from_raw) && up) ": a new upload replaces it when the data are saved"
+            else if (!found && up) ": uploaded, saved there when the data are saved"
+            else if (!found && x$required) ": missing, required"
+            else if (!found) ": not present, optional")
+        })))
+    } else {
+      tagList("The raw data directory ", code(d$indir), " was not found", where(d$indir),
+        ". Upload raw data tables below or set the raw data directory above.")
+    }
     tagList(
       hint("Parameters file: ", code(d$p_file), br(),
-        "Tables are read from: ", code(file.path(raw_dir, raw_version)), br(),
-        "Outputs are written to: ", code(file.path(out_dir,
-          gsub("\\.", "-", app_software_version)))))
+        "Tables read from: ", code(d$indir), br(),
+        "Outputs written to: ", code(d$ver_dir), br(),
+        "Output files are named with the output version ", code(gsub("_", "-", ver)),
+        if (grepl("_", ver)) ", with its underscores as hyphens"),
+      div(class = paste("alert py-2 mb-2", if (raw_found) "alert-secondary" else "alert-warning"),
+        raw_msg),
+      div(class = "alert alert-secondary py-2",
+        "The output directory ", code(out_dir),
+        if (dir.exists(out_dir)) tagList(" is found", where(out_dir), ".")
+        else tagList(" is not found", where(out_dir), ", so will be created."),
+        if (basename(out_dir) != ver) tagList(" It is not named as the output version ",
+          code(ver), ". The run works with either name, but the same name makes ",
+          "the outputs easier to find.")))
   })
 
   setInputs <- function(v) {
@@ -1008,10 +1126,8 @@ server <- function(input, output, session) {
     }
   }
 
-  # Fill the app from a parameters file. `label` is its name, for messages,
-  # and `path` its path if it is the parameters file of a product version in
-  # ./site_config/, which the app then replaces without a warning
-  loadParam <- function(file, label, path = NULL) {
+  # Fill the app from a parameters file. `label` is its name, for messages
+  loadParam <- function(file, label) {
     p <- tryCatch(yaml::read_yaml(file), error = function(e) {
       showNotification(paste0("Could not read ", label, ": ", conditionMessage(e)),
         type = "error", duration = 12)
@@ -1031,7 +1147,6 @@ server <- function(input, output, session) {
     rv$base <- p
     rv$base_label <- label
     rv$base_check <- chk
-    rv$loaded <- path
     rv$step_done <- NULL
     rv$p_done <- NULL
     rv$full_done <- FALSE
@@ -1078,7 +1193,7 @@ server <- function(input, output, session) {
     ready <- !is.null(p) && dataReady()
     div(class = "alert alert-success mb-0",
       strong("Loaded ", rv$base_label, ". "),
-      "Every page is filled in from it. Pages marked ",
+      "Pages marked ",
       span(class = "step-mark", "\u25cf"), " in the list on the left have been completed ",
       "using the choices in param.yaml.",
       tags$ul(class = "mb-2",
@@ -1088,13 +1203,9 @@ server <- function(input, output, session) {
             appParamBuild(inputValues(), rv$base)
             ""
           }, error = function(e) appUserMsg(conditionMessage(e)))),
-        if (!is.null(d) && uploadMode() == "app" && !dataReady()) tags$li(
-          "The tables of raw data version ", code(basename(d$indir)),
-          " are not in ", code(d$indir), " yet: upload them below."),
-        if (!is.null(d) && uploadMode() == "app" && dataReady()) tags$li(
-          "The tables saved in ", code(d$indir), " are used."),
-        if (!is.null(d) && uploadMode() == "script") tags$li(
-          "The format script of the acquisition, ", code(d$fmt), ", reads the raw data."),
+        if (!is.null(p) && !dataReady()) tags$li(
+          "Skip to Review and run appears once the required tables are found, ",
+          "see Where files are kept below."),
         if (length(changed) > 0) tags$li("You have changed: ",
           paste(vapply(app_pages[changed], `[[`, character(1), "title"), collapse = ", "), "."),
         if (length(chk$added) > 0) tags$li("Not in the file, so set to their default: ",
@@ -1103,8 +1214,8 @@ server <- function(input, output, session) {
           strong("Not valid, ignored: "), "these entries of the file are not used, ",
           "and are not written to the parameters file which the app saves.",
           tags$ul(lapply(names(chk$ignored), function(i) tags$li(code(i)))))),
-      actionButton("skip_run",
-        if (ready) "Skip to Review and run" else "Skip to the first page which needs you",
+      # Only once the data are in place, as the run needs them
+      if (ready) actionButton("skip_run", "Skip to Review and run",
         class = "btn-success"))
   })
   observeEvent(input$skip_run, {
@@ -1114,7 +1225,7 @@ server <- function(input, output, session) {
     if (!dataReady()) {
       goPage("data")
       showNotification("The choices are filled in. Only the data are needed.",
-        type = "message")
+        type = "warning", duration = 8)
     } else {
       goPage("run")
     }
@@ -1266,7 +1377,25 @@ server <- function(input, output, session) {
     }
   })
 
-  # Table to use: a new upload, or the table saved for this raw data version
+  # Tables made from the raw tables which are saved in the raw data directory
+  # with their mapping, see `appFmtRaw()` in ./fmt.R. Made once for each save
+  raw_saved <- new.env()
+  rawSaved <- function(indir) {
+    f <- file.path(indir, app_raw_map)
+    if (!file.exists(f)) {
+      return(character(0))
+    }
+    key <- paste(indir, file.mtime(f))
+    if (!identical(raw_saved$key, key)) {
+      raw_saved$tabs <- tryCatch(appFmtRaw(indir, tempfile("raw_saved_")),
+        error = function(e) character(0))
+      raw_saved$key <- key
+    }
+    raw_saved$tabs
+  }
+
+  # Table to use: a new upload, the table saved in the raw data directory, or
+  # the table made from the raw tables saved there
   tableFile <- function(i) {
     d <- dirs()
     if (!is.null(rv$up[[i]])) {
@@ -1277,6 +1406,11 @@ server <- function(input, output, session) {
       f <- file.path(d$indir, app_tables[[i]]$file)
       if (file.exists(f)) {
         return(list(path = f, name = f, new = FALSE))
+      }
+      r <- rawSaved(d$indir)
+      if (i %in% names(r)) {
+        return(list(path = r[[i]], new = FALSE,
+          name = paste0(app_tables[[i]]$file, ", formatted from the raw tables")))
       }
     }
     NULL
@@ -1414,8 +1548,45 @@ server <- function(input, output, session) {
     }
   })
   output$id_note <- renderUI(div(class = "small mb-3", idNote()))
+  output$version_note <- renderUI({
+    ver <- trimws(input$product_version %||% "")
+    if (!nzchar(ver)) {
+      div(class = "text-danger small mb-2", "Enter a name for this version of the outputs, e.g. v1.")
+    } else if (!appVersionOk(ver)) {
+      div(class = "text-danger small mb-2",
+        "The output version has characters other than letters, numbers, hyphens and underscores.")
+    }
+  })
+
+  # Tables formatted from raw tables are used as uploads are, see ./raw_ui.R
+  observeEvent(input$raw_open, goPage("raw"))
+  rawServer("raw",
+    onDone = function(res) {
+      for (i in names(res$tables)) {
+        rv$up[[i]] <- list(path = res$tables[[i]], raw = TRUE,
+          name = paste0(basename(res$tables[[i]]), ", formatted from the raw tables"))
+        rv$rm[[i]] <- NULL
+      }
+      rv$raw_src <- res$source
+      rv$raw_made <- names(res$tables)
+      rv$example <- FALSE
+      rv$data_tick <- rv$data_tick + 1
+      goPage("data")
+      showNotification(paste0("The formatted tables are listed on this page: ",
+        paste(vapply(app_tables[names(res$tables)], `[[`, character(1), "label"),
+          collapse = ", "), "."), type = "message", duration = 10)
+    },
+    onBack = function() goPage("data"), cols = app_cols)
+  output$raw_note <- renderUI({
+    req(rv$raw_src)
+    div(class = "tab-status text-success mt-2", "Tables formatted from raw tables are ",
+      "listed below. The raw tables, the mapping and the flags of the checks are saved ",
+      "in the raw data directory, and the tables are formatted from them each time the ",
+      "data are processed, into the folder ", code("01_fmt"), " of the outputs.")
+  })
 
   observeEvent(input$example, {
+    rv$raw_src <- NULL
     for (i in names(app_example)) {
       f <- file.path(app_example_dir, app_example[[i]])
       if (file.exists(f)) {
@@ -1445,7 +1616,7 @@ server <- function(input, output, session) {
         write.csv(app_cols[[i]], file.path(tmp, sub("\\.csv$", "_columns.csv",
           app_tables[[i]]$file)), row.names = FALSE)
       }
-      file.copy("./templates/stem_codes.csv", tmp)
+      file.copy(file.path(app_root, "templates", "stem_codes.csv"), tmp)
       zip::zipr(file, tmp)
     })
 
@@ -1478,19 +1649,41 @@ server <- function(input, output, session) {
       return(FALSE)
     }
     new <- names(rv$up)
-    dest <- file.path(d$indir, vapply(app_tables[new], `[[`, character(1), "file"))
-    src <- vapply(rv$up[new], `[[`, character(1), "path")
+    # Tables formatted from raw tables are not saved: the raw tables and their
+    # mapping are, and the format step makes the tables from them
+    from_raw <- new[vapply(rv$up[new], function(u) isTRUE(u$raw), logical(1))]
+    direct <- setdiff(new, from_raw)
+    raw_files <- if (length(from_raw) > 0 && !is.null(rv$raw_src)) {
+      list.files(rv$raw_src, full.names = TRUE)
+    } else {
+      character(0)
+    }
+    tabFile <- function(i) {
+      file.path(d$indir, vapply(app_tables[i], `[[`, character(1), "file"))
+    }
+    dest <- c(tabFile(direct), file.path(d$indir, basename(raw_files)))
+    src <- c(vapply(rv$up[direct], `[[`, character(1), "path"), raw_files)
     changed <- file.exists(dest) & tools::md5sum(dest) != tools::md5sum(src)
     # Saved tables which were removed on the Data page
-    gone <- file.path(d$indir, vapply(app_tables[setdiff(names(rv$rm), new)], `[[`,
-      character(1), "file"))
+    removed <- setdiff(names(rv$rm), new)
+    gone <- tabFile(removed)
     gone <- gone[file.exists(gone)]
+    # Saved tables in the GEO-TREES format which the raw tables now replace
+    stale <- tabFile(from_raw)
+    stale <- stale[file.exists(stale)]
+    # Tables which the mapping makes, and which are not wanted
+    skip <- c(setdiff(if (length(from_raw) > 0) rv$raw_made, new),
+      intersect(removed, names(rawSaved(d$indir))))
+    if (length(stale) > 0 && !replace) {
+      changed <- c(changed, rep(TRUE, length(stale)))
+      dest <- c(dest, stale)
+    }
     if ((any(changed) || length(gone) > 0) && !replace) {
       # Ask before replacing or deleting tables of an earlier upload
       showModal(modalDialog(title = if (any(changed)) "Replace the saved tables?" else
           "Delete the saved tables?",
         if (any(changed)) tagList(
-          p("These tables were saved for raw data version ", code(basename(d$indir)),
+          p("These tables were saved in ", code(d$indir),
           " before, and the files uploaded now are different:"),
           tags$ul(lapply(basename(dest[changed]), tags$li))),
         if (length(gone) > 0) tagList(
@@ -1499,7 +1692,7 @@ server <- function(input, output, session) {
           tags$ul(lapply(basename(gone), tags$li))),
         p("This is fine while the data are still being prepared. If ",
           "outputs made from the earlier tables are in use, cancel, and set a ",
-          "new raw data version on this page instead, so those outputs ",
+          "new raw data directory under Where files are kept on the Data page instead, e.g. L0/v2, so those outputs ",
           "can still be reproduced."),
         footer = tagList(modalButton("Cancel"),
           actionButton("replace_ok", if (any(changed)) "Replace them" else "Delete them",
@@ -1509,19 +1702,30 @@ server <- function(input, output, session) {
     dir.create(d$indir, showWarnings = FALSE, recursive = TRUE)
     # The example data come with their matches to World Flora Online, kept
     # with the raw data as the cache of the acquisition, see ../02_taxa.R
-    wfo <- file.path(dirname(dirname(d$indir)), "wfo_cache.csv")
+    wfo <- appWfoPath(d$indir)
     # A cache without matches, e.g. left by a run without an internet
     # connection, is replaced
     wfo_empty <- !file.exists(wfo) || sum(nzchar(trimws(readLines(wfo, n = 5, warn = FALSE)))) < 2
     if (isTRUE(rv$example) && wfo_empty && file.exists(app_example_wfo)) {
       file.copy(app_example_wfo, wfo, overwrite = TRUE)
     }
-    if (length(gone) > 0) {
-      file.remove(gone)
+    if (length(c(gone, stale)) > 0) {
+      file.remove(c(gone, stale))
     }
     rv$rm <- list()
-    if (length(new) > 0 || length(gone) > 0) {
+    if (length(new) > 0 || length(gone) > 0 || length(skip) > 0) {
       file.copy(src, dest, overwrite = TRUE)
+      if (length(from_raw) > 0) {
+        rv$raw_src <- NULL
+      }
+      # Tables of the mapping which were removed on the Data page are no
+      # longer made from the raw tables
+      map_file <- file.path(d$indir, app_raw_map)
+      if (length(skip) > 0 && file.exists(map_file)) {
+        map <- rawMapRead(map_file)
+        map$skip <- as.list(union(unlist(map$skip), skip))
+        rawMapWrite(map, map_file)
+      }
       rv$up <- list()
       # The data changed, so every step is run again
       rv$step_done <- NULL
@@ -1953,7 +2157,7 @@ server <- function(input, output, session) {
     if (length(n) == 0) {
       return(hint("Upload the tables on the Data page to see the names to match."))
     }
-    wfo <- if (!is.null(d)) file.path(dirname(dirname(d$indir)), "wfo_cache.csv")
+    wfo <- if (!is.null(d)) appWfoPath(d$indir)
     cached <- if (!is.null(wfo) && file.exists(wfo)) {
       tryCatch(nrow(utils::read.csv(wfo)), error = function(e) 0)
     } else {
@@ -2016,7 +2220,6 @@ server <- function(input, output, session) {
     rv$wfo_proc <- callr::r_bg(function(uri) {
       options(wfo.api_uri = uri)
       source("./app/taxa.R")
-      `%||%` <- function(x, y) if (is.null(x)) y else x
       appWfoStatus()
     }, args = list(uri = wfoUri()), wd = app_root, user_profile = FALSE, system_profile = FALSE, libpath = .libPaths())
   }
@@ -2067,7 +2270,7 @@ server <- function(input, output, session) {
 
   wfoPath <- function() {
     d <- dirs()
-    if (is.null(d)) NULL else file.path(dirname(dirname(d$indir)), "wfo_cache.csv")
+    if (is.null(d)) NULL else appWfoPath(d$indir)
   }
   taxaUn <- reactive({
     rv$res_tick
@@ -2646,7 +2849,7 @@ server <- function(input, output, session) {
   ## Runs ----
 
   paramHeader <- c(
-    "Parameters of a GEO-TREES tree inventory product version",
+    "Parameters of a GEO-TREES tree inventory product",
     "Written by the Shiny app, ./app/app.R. To repeat the run:",
     "  Rscript run.R <this file> --clean")
 
@@ -2682,7 +2885,6 @@ server <- function(input, output, session) {
     if (!ok) {
       return(NULL)
     }
-    rv$loaded <- d$p_file
     # Files written from now on are those of this session
     rv$own <- union(rv$own, c(d$p_file, if (!isTRUE(pending$save)) d$ver_dir))
     list(p = p, d = d)
@@ -2719,8 +2921,8 @@ server <- function(input, output, session) {
     showModal(modalDialog(title = "Overwrite existing files?",
       p("These files already exist, and were not made in this session of the app:"),
       tags$ul(what),
-      p("To keep them, cancel, and set another product version on the Site ",
-        "and acquisition page, so that the files of this session are written ",
+      p("To keep them, cancel, and set another output directory under Where ",
+        "files are kept on the Data page, e.g. v2, so that the files of this session are written ",
         "elsewhere."),
       footer = tagList(modalButton("Cancel"),
         actionButton("overwrite_ok", "Overwrite them", class = "btn-danger"))))
@@ -2783,9 +2985,10 @@ server <- function(input, output, session) {
     rv$run <- list(page = page, from = from, to = to, full = full, p = s$p, nsim = nsim)
     rv$log <- character(0)
     rv$proc <- callr::r_bg(
-      function(p_file, from, to, full, nsim, offline, uri, fresh) {
+      function(p_file, from, to, full, nsim, offline, uri, fresh, code) {
         options(wfo.api_uri = uri, inv.wfo_fresh = fresh, inv.nsim = nsim, inv.offline = offline, inv.wfo_fail = "skip", warn = 1)
-        suppressPackageStartupMessages(source("./run.R"))
+        # The run is done in the workspace, the working directory
+        suppressPackageStartupMessages(source(file.path(code, "run.R")))
         if (full) {
           runSite(p_file, clean = TRUE, batch = TRUE)
         } else {
@@ -2793,11 +2996,11 @@ server <- function(input, output, session) {
         }
       },
       args = list(p_file = s$d$p_file, from = from, to = to, full = full, nsim = nsim,
-        uri = wfoUri(), fresh = fresh,
+        uri = wfoUri(), fresh = fresh, code = app_root,
         # With a stand-in for World Flora Online, see ./taxa.R, the run does
         # not contact the real one
         offline = offline),
-      stdout = rv$log_file, stderr = "2>&1", wd = app_root,
+      stdout = rv$log_file, stderr = "2>&1", wd = app_ws,
       # Start-up files can fail or prompt in a background process, e.g. the
       # .Rprofile of the repository. Packages come from the library of the app
       user_profile = FALSE, system_profile = FALSE, libpath = .libPaths())
@@ -2841,7 +3044,7 @@ server <- function(input, output, session) {
   # goes on
   output$cancel_ui <- renderUI({
     if (rv$state == "running") {
-      div(actionButton("cancel_run", "Cancel the run", class = "btn-outline-danger"))
+      div(actionButton("cancel_run", "Cancel run", class = "btn-outline-danger"))
     }
   })
   # Stop a run. The process of the run is ended, with any it started, e.g. to
@@ -3046,11 +3249,20 @@ server <- function(input, output, session) {
   output$repro <- renderUI({
     d <- dirs()
     req(d)
+    rv$ws
     card(card_header("To repeat this run without the app"),
-      p("From the repository root, on the command line:"),
-      tags$pre(paste("Rscript run.R", d$p_file, "--clean")),
-      p("Or in an R session:"),
-      tags$pre(paste0("source(\"./run.R\")\nrunSite(\"", d$p_file, "\", clean = TRUE)")),
+      if (app_ws == app_root) tagList(
+        p("From the repository root, on the command line:"),
+        tags$pre(paste("Rscript run.R", d$p_file, "--clean")),
+        p("Or in an R session:"),
+        tags$pre(paste0("source(\"./run.R\")\nrunSite(\"", d$p_file, "\", clean = TRUE)")))
+      else tagList(
+        p("On the command line:"),
+        tags$pre(paste0("Rscript \"", file.path(app_root, "run.R"), "\" --workspace=\"",
+          app_ws, "\" ", d$p_file, " --clean")),
+        p("Or in an R session:"),
+        tags$pre(paste0("source(\"", file.path(app_root, "run.R"), "\")\nrunSite(\"",
+          d$p_file, "\", clean = TRUE,\n  workspace = \"", app_ws, "\")"))),
       hint("The parameters file, the format script ", code(d$fmt),
         " and the raw data in ", code(d$indir), " are all the run needs."))
   })
@@ -3086,7 +3298,7 @@ server <- function(input, output, session) {
   output$dl_out <- downloadHandler(
     filename = function() {
       p <- param()
-      paste0(p$site_id, "_INV_", p$acquisition_id, "_", p$product_version, ".zip")
+      paste0(p$site_id, "_INV_", p$acquisition_id, "_", gsub("_", "-", appOutLabel(p)), ".zip")
     },
     content = function(file) {
       d <- dirs()

@@ -87,9 +87,10 @@ library(kableExtra)  # Print dataframes in Quarto documents, only for the vignet
 ```{r}
 #| include: false
 #| cache: false
-# Invalidate cached chunks when func.R changes, as chunks which use its
-# functions don't change themselves
-knitr::opts_chunk$set(cache.extra = tools::md5sum("../../func.R"))
+# Invalidate cached chunks when func.R or the example data, including
+# param.yaml, change, as chunks which use them don't change themselves
+knitr::opts_chunk$set(cache.extra = tools::md5sum(c("../../func.R",
+  list.files("data-raw/data", full.names = TRUE))))
 ```
 
 Source additional functions:
@@ -135,6 +136,13 @@ We provide various functions to help create valid GEO-TREES L0 data products:
 You can see various examples of R scripts used to transform raw field data into
 L0 data in `./site_config/<SITE NAME>/<ACQUISITION ID>/01_fmt.R`.
 
+Raw tables can also be formatted without writing a script, on the pages
+"Format raw data" of the Shiny app in `./app/`: the columns of the raw tables
+are matched to the GEO-TREES variables, with their units, date formats and
+codes, and the formatted tables are checked for likely errors. The raw tables
+are then saved in `raw_dir` with their mapping, `fmt_map.yaml`, and the format
+step makes the L0 tables from them each time it is run, see `./app/README.md`.
+
 ::: {.callout-warning title="TODO"}
 GEO-TREES also provides guidance on Quality Assurance and Quality Control of
 tree inventory data.
@@ -153,33 +161,32 @@ There should be one `param.yaml` file for each version of the processed data.
 
 * `site_id` -- Name of the site, e.g. `"Bicuar"`
 * `acquisition_id` -- ID of data acquisition, e.g. `"2024"`
-* `out_dir` -- Path to where processed data will be exported, e.g. `"./dat/sites/Bicuar/INV/2024/v1"`
-* `raw_dir` -- Path to the raw input data, e.g. `"./dat/sites/Bicuar/INV/2024/L0"`
-* `raw_version` -- Version of the raw input data, a sub-directory of `raw_dir`, e.g. `"v1"`. When raw data are corrected, create a new version so that previous outputs can still be reproduced
+* `product_version` -- Optional, name of this version of the outputs, e.g. `"v1"`. Data products may be made with different parameter sets, for example different size quadrats (`quad_dim`) or different methods of estimating stem height (`height_method`), each with its own `product_version`. Only letters, numbers, hyphens and underscores. It is used in the names of output files, where its underscores are written as hyphens, e.g. `v1-test` for `"v1_test"`, as underscores separate the parts of a file name. By default the name of the directory `out_dir`
+* `out_dir` -- Path to where processed data will be exported, e.g. `"./dat/sites/Bicuar/INV/2024/v1"`. Outputs are written to this directory itself: the outputs of each step, the site report, and the L1, L2 and L3 datasets. Each `product_version` has its own `out_dir`, which is normally named as the `product_version`, e.g. `v1`, but this is not required
+* `raw_dir` -- Path to the raw input data, e.g. `"./dat/sites/Bicuar/INV/2024/L0/v1"`. When raw data are corrected, put them in a new directory, e.g. `L0/v2`, so that previous outputs can still be reproduced
 * `s3_dir` -- Optional, path to AWS S3 directory containing raw input data, e.g. `"johngodlee/GEO-TREES_INV/dat/sites/Amacayacu/INV/2024/L0"`
 * `quad_dim` -- Dimensions in metres of quadrats, e.g. `[50, 50]` for 50x50 m square quadrats
 * `opt_s3` -- Boolean (`true`/`false`). If `true`, raw input data will be pulled from an AWS S3 bucket specified in `s3_dir`, otherwise a local directory specified in `raw_dir`
-* `product_version` -- String specifying the version of the data products, e.g. `"v1"`. Data products may be specified with different parameter sets, for example different size quadrats (`quad_dim`) or different methods of estimating stem height (`height_method`). 
-* `software_version` -- String specifying the version of the code used to generate the data products, normally a GitHub release version, e.g. `"v2.4"`
+* `software_version` -- String specifying the version of the code used to generate the data products, normally a GitHub release version, e.g. `"v2.4"`. It is read from `version.yaml`, not from `param.yaml`, and is recorded in the RO-Crate metadata of each data product
 * `height_method` -- Method used to estimate stem height: `"regional"` (Chave et al. 2014 Eq. 6a, with AGB from Eq. 7, which does not use height), `"field"` (a height-diameter model fitted to `height.csv`) or `"custom"` (a published height-diameter model given in `height_custom`). With `"field"` and `"custom"`, AGB is estimated with Chave et al. (2014) Eq. 4
 * `wd_method` -- Method used to estimate wood density: `"regional"` (Global Wood Density Database v2), `"field"` (local measurements in `wd.csv`, replacing the Global Wood Density Database v2 estimates of the same taxa, with the Global Wood Density Database v2 for other taxa) or `"local"` (local measurements only, with genus, family and dataset means of the local species for taxa without a species estimate)
+* `taxon_method` -- Optional, what is done with names resolved in the optional taxon table, see [Correct taxonomy]: `"wfo"` (default), the genus and species given in the table are matched to World Flora Online, or `"table"`, they are used as they are in the table, without matching
 * `polygon_method` -- Method used to fit plot polygons, one of `"exact"`, `"affine"` or `"procrustes"`, see [Fit plot spatial polygons]
 * `outside_max_dist_m` -- Maximum distance in metres outside the quadrat grid at which stems are assigned to the nearest quadrat, e.g. `5`. `0` excludes all stems outside the grid from quadrat summaries
 * `corner_outlier_dist_m` -- Maximum distance in metres between a measured plot corner and the fitted plot polygon, beyond which the corner is treated as an outlier, e.g. `10`, see [Fit plot spatial polygons]
-* `quad_grid_tol` -- Maximum proportion of the area of each plot which may be excluded from the grid of quadrats, e.g. `0.1`. The automated workflow centres the quadrat grid in each plot, so where the plot dimensions are not a multiple of the quadrat dimensions, equal strips along opposite edges of the plot are excluded, e.g. `0.4` allows 100 x 100 m quadrats in a 250 x 250 m plot, which excludes 36% of the plot
+* `quad_grid_tol` -- Maximum proportion of the area of each plot which may be excluded from the grid of quadrats, e.g. `0.1`. The quadrat grid is placed in each plot as `quad_origin` says, centred by default, so where the plot dimensions are not a multiple of the quadrat dimensions, strips along the edges of the plot are excluded, e.g. `0.4` allows 100 x 100 m quadrats in a 250 x 250 m plot, which excludes 36% of the plot
 * `height_field` -- Height-diameter model used if `height_method` is `"field"`, one of `"best"` (lowest residual standard error), `"log1"`, `"log2"`, `"weibull"` or `"michaelis"`
 * `agbd_diam_min_cm` -- Minimum stem diameter in cm for AGB density. The larger of this and the minimum diameter threshold of each plot is used, e.g. `10`, the value in the template `param.yaml`, excludes stems below 10 cm in plots with a lower threshold, and `0` uses the threshold of each plot
 * `include_broken` -- `true` or `false`, whether stems broken above the POM are included in AGB density
-* `corner_error` -- Optional, the error of the GNSS coordinates of plot corners, propagated to quadrat area: `"none"` (default), `"residual"`, its standard deviation estimated from the residuals of the GNSS points around the fitted plot polygons, pooled across plots, `"rms"`, its standard deviation estimated for each plot from the RMS errors reported by the GNSS receiver (`rover_easting_rms_m` and `rover_northing_rms_m` in the point table), or a standard deviation in m. Each plot corner is shifted by a random error in each simulation, and the AGB of each quadrat is divided by its area in that simulation. This is done in the automated workflow, not in this worked example
+* `corner_error` -- Optional, the error of the GNSS coordinates of plot corners, propagated to quadrat area: `"none"` (default), `"residual"`, its standard deviation estimated from the residuals of the GNSS points around the fitted plot polygons, pooled across plots, `"rms"`, its standard deviation estimated for each plot from the RMS errors reported by the GNSS receiver (`rover_easting_rms_m` and `rover_northing_rms_m` in the point table), or a standard deviation in m. Each plot corner is shifted by a random error in each simulation, and the AGB of each quadrat is divided by its area in that simulation, see [Fit plot spatial polygons]
 * `agb_method` -- Optional, the AGB allometry of trees without their own allometry: `"regional"` (default), Chave et al. (2014), or `"custom"`, the allometry in `agb_custom`, as with `height_method` and `height_custom`
 * `agb_custom` -- Required if `agb_method` is `"custom"`. Either an equation (`formula`, `parameters`, `sigma`, `link`), or a model fitted with `brms` (`model`, the path of an `.rds` file, and `variables`), both with `units` (`"kg"` or `"Mg"`) and `reference`, see `agbCustom()` in `func.R` and [Estimate stem AGB]. The uncertainty in the coefficients of an equation is propagated if `draws` (a `.csv` file of sets of parameter values) or `vcov` (the covariance matrix of the estimates) is given
 * `stem_allometry_custom` -- Optional, a named list of allometries in the format of `agb_custom`, which stems can use if `stem_allometry` is `true`
-* `multi_stem_method` -- How AGB is estimated for multi-stemmed trees, either `"equivalent"` (from the equivalent diameter of a single stem with the same basal area as the tree) or `"stem"` (from each stem separately)
-* `unmapped_method` -- How trees without stem coordinates are treated, either `"random"` (assigned to a random quadrat in their plot in each Monte Carlo simulation) or `"exclude"` (excluded from AGB density)
+* `multi_stem_method` -- How AGB is estimated for multi-stemmed trees, either `"stem"` (from each stem separately, the value in the template `param.yaml`) or `"equivalent"` (from the equivalent diameter of a single stem with the same basal area as the tree), see [Estimate stem AGB]
+* `unmapped_method` -- How trees without stem coordinates are treated, either `"exclude"` (excluded from AGB density, the value in the template `param.yaml`) or `"random"` (placed at random in their field subplot, or their plot, in each Monte Carlo simulation), see [Missing measurements]
 * `diam_error` -- Diameter measurement error propagated to AGB, either `"chave2004"` (Chave et al. 2004), `"field"` (estimated from repeat diameter measurements in `stem_dup.csv` with `BIOMASS::fitDiamError()`), `"none"`, or a number giving the standard deviation of diameter measurement error in cm
 * `quad_origin` -- Optional, alignment of the quadrat grid in each plot: `"centre"` (default) centres the grid in the plot, `"corner"` starts it at the origin corner of the plot, and `[x, y]` starts it x and y m from the origin corner. Where the plot dimensions are not a multiple of the quadrat dimensions, strips of the plot outside the grid are left out
-* `missing_diam_method` -- Optional, how live stems without a diameter measurement are treated: `"impute"` (default) imputes their diameter in each Monte Carlo simulation from the other trees in the same plot, see [Missing measurements], or `"exclude"` excludes them
-* `als_date` -- Optional, date of the airborne lidar acquisition matched to the plot data, `"YYYY-MM-DD"`, `"YYYY-MM"` or `"YYYY"`, used to report the time between the ALS acquisition and the census
+* `missing_diam_method` -- Optional, how live stems without a diameter measurement are treated: `"exclude"` (default) excludes them from AGB density, or `"impute"` imputes their diameter in each Monte Carlo simulation from the other trees in the same plot, see [Missing measurements]
 * `taper_method` -- Optional, correction of diameters measured above 1.3 m to their equivalent at 1.3 m with an exponential taper model, used to estimate height and AGB: `"none"` (default), `"cushman2014"` (Cushman et al. 2014, Barro Colorado Island only), `"cushman2021"` (Cushman et al. 2021, general model fitted at five lowland tropical forest sites) or `"custom"` (the model in `taper_custom`). Palms are not corrected. Diameter thresholds use the measured diameter
 * `taper_species` -- Optional, species terms of `"cushman2014"` by taxon name, e.g. `{"Ceiba pentandra": 0.0495}`. Also `SP` in the formula of `taper_custom`
 * `taper_custom` -- Required if `taper_method` is `"custom"`, a published or locally fitted taper model: `formula`, the taper parameter b of the exponential taper model as a function of the measured diameter `D` (cm), the height of the measurement `HOM` (m), wood density `WD` (g cm^-3^) and the species term `SP`, e.g. `"a + b1 * log(D) + b2 * log(HOM)"`, `parameters`, a named list of parameter values, and `reference`. Or a model of b or log(b) fitted with brms: `model`, the path of an `.rds` file, and `variables`, which says what each variable of the model is, e.g. `{b: "B", dbh_cm: "D", hom_m: "HOM"}`. b is at least 0. The uncertainty of the correction is not propagated to AGB, so there is no `sigma`, and a brms model is used at the posterior mean of its parameters
@@ -187,19 +194,41 @@ There should be one `param.yaml` file for each version of the processed data.
 * `growth_form_exclude` -- Optional, values of `growth_form` in the stem table excluded from AGB density, e.g. `["strangler"]`. These stems have AGB estimates. None by default
 * `height_custom` -- Required if `height_method` is `"custom"`, the height-diameter model: `formula`, height (m) as a function of diameter `D` (cm), e.g. `"a * D^b / (k + D^b)"`; `parameters`, e.g. `{a: 57.1, b: 0.73, k: 21.79}`; `sigma`, the residual standard deviation; `link`, `"log"` (default) if the residual error is log-normal and `formula` gives the median height, or `"identity"`; and `reference` . It takes the same forms as `agb_custom`: `draws` or `vcov` propagate the uncertainty in the parameters of an equation, or `model` names a model fitted with `brms`, with `variables` saying which variable is height (`H`) and which diameter (`D`)
 * `crown_method` -- Optional, whether quadrat AGB density is also estimated with the AGB of each tree spread over its crown, see [Estimate quadrat AGBD and propagate error]: `"none"` (default) or `"custom"` (crown area from the allometry in `crown_custom`)
-* `crown_custom` -- Required if `crown_method` is `"custom"`, the crown area allometry: `formula`, crown area (m^2^) as a function of diameter `D` (cm), e.g. `"a * D^b"`; `parameters`, e.g. `{a: 0.57, b: 1.34}`; `sigma`, the residual standard deviation; `link`, `"log"` (default) if the residual error is log-normal and `formula` gives the median crown area, or `"identity"`; and `reference`
+* `crown_custom` -- Required if `crown_method` is `"custom"`, the crown area allometry: `formula`, crown area (m^2^) as a function of diameter `D` (cm), e.g. `"a * D^b"`; `parameters`, e.g. `{a: 0.57, b: 1.34}`; `sigma`, the residual standard deviation; `link`, `"log"` (default) if the residual error is log-normal and `formula` gives the median crown area, or `"identity"`; and `reference`. Or a model fitted with brms: `model`, the path of an `.rds` file, and `variables`, which says which variable is crown area (`CA`) and which diameter (`D`), e.g. `{crown_area_m2: "CA", dbh_cm: "D"}`; each Monte Carlo simulation uses one posterior draw of its parameters
 * `rocrate` -- Information on who ran the workflow, used in the RO-Crate meta-data files which accompany each data product:
   * `author_name` -- e.g. `"John L. Godlee"`
   * `author_email` -- e.g. `"GodleeJ@si.edu"`
-  * `author_orcid` -- Optional, ORCID URL of the author, e.g. `"https://orcid.org/0000-0000-0000-0000"`
   * `affiliation` -- e.g. `"Smithsonian Institution"`
   * `license` -- License file for the data products, e.g. `"TERMS.md"`
+
+The template `param.yaml` in `./templates/` gives the defaults of the
+automated workflow. To show what the other options do, the example
+`param.yaml` uses the alternatives wherever the example data allow:
+
+| Parameter | Template default | Example |
+| --- | --- | --- |
+| `missing_diam_method` | `"exclude"` | `"impute"`, see [Missing measurements] |
+| `unmapped_method` | `"exclude"` | `"random"`, see [Missing measurements] |
+| `multi_stem_method` | `"stem"` | `"equivalent"`, see [Estimate stem AGB] |
+| `wd_method` | `"regional"` | `"field"`, with `wd.csv`, see [Estimate stem wood density] |
+| `height_method` | `"regional"` | `"field"`, with `hd.csv`, see [Estimate stem height] |
+| `taper_method` | `"none"` | `"cushman2021"`, see [Estimate stem height] |
+| `corner_error` | `"none"` | `"residual"`, see [Fit plot spatial polygons] |
+| `diam_error` | `"chave2004"` | `"field"`, with `stem_dup.csv`, see [Estimate quadrat AGBD and propagate error] |
+| `crown_method` | `"none"` | `"custom"`, see [Estimate quadrat AGBD and propagate error] |
+| `agbd_diam_min_cm` | `10` | `0`, the threshold of each plot |
+
+The example data have no growth forms, stem allometries or local
+allometries, so `growth_form_exclude`, `stem_allometry` and the `"custom"`
+height and AGB methods keep their defaults, and are illustrated in their
+sections. A Bayesian height-diameter model is fitted with brms, which needs a
+C++ toolchain and takes a few minutes.
 
 Import the example `param.yaml`:
 
 ```{r}
 # Import param.yaml
-# p <- yaml::read_yaml("./site_config/<SITE>/<ACQUISITION>/<PRODUCTVERSION>/param.yaml")
+# p <- yaml::read_yaml("./site_config/<SITE>/<ACQUISITION>/v1/param.yaml")
 p <- read_yaml(file.path(indir, "param.yaml"))
 
 # Import software version
@@ -217,7 +246,6 @@ param_name_vec <- c(
   "s3_dir",
   "out_dir",
   "raw_dir",
-  "raw_version",
   "height_method",
   "wd_method",
   "polygon_method",
@@ -231,23 +259,32 @@ param_name_vec <- c(
   "unmapped_method",
   "diam_error",
   "software_version",
-  "product_version",
   "rocrate"
 )
 
 # Define optional parameter names
-# `als_date` is the date of the airborne lidar acquisition matched to the
-# plot data, YYYY-MM-DD, YYYY-MM or YYYY, used in 12_report.R
+# `product_version` is the name of this version of the outputs, e.g. "v1", 
+# used in the names of output files. By default the name of the output
+# directory `out_dir`. Only letters, numbers, hyphens and underscores. In
+# file names its underscores are hyphens, as underscores separate the parts
+# of a file name
 # `quad_origin` is the alignment of the quadrat grid in each plot, see
 # ./07_quad.R: "centre" (default), "corner", or an offset [x, y] in metres
 # from the origin corner of each plot
+# `taxon_method` is what is done with names resolved in the optional taxon 
+# table, see ./02_taxa.R: "wfo" (default), they are matched to World Flora
+# Online, or "table", they are used as they are in the table
 # `missing_diam_method` is how live stems without a diameter measurement are
-# treated, see ./08_agb_mc.R: "impute" (default) or "exclude"
+# treated, see ./06_record_fil.R and ./08_agb_mc.R: "exclude" (default) or 
+# "impute"
 # `taper_method` is the correction of diameters measured away from 1.3 m to
 # their equivalent at 1.3 m, see `taperB()` in ./func.R: "none" (default),
-# "cushman2014" (Barro Colorado Island only) or "cushman2021"
+# "cushman2014" (Barro Colorado Island only), "cushman2021", or "custom"
 # `taper_species` is the species terms of "cushman2014", by taxon name, e.g.
-# {"Ceiba pentandra": 0.0495}. Other species use the base class
+# {"Ceiba pentandra": 0.0495}. Other species use the base class. Also `SP`
+# in the formula of `taper_custom`
+# `taper_custom` is the taper model used if `taper_method` is "custom", see
+# `taperCustom()` in ./func.R
 # `stem_allometry` is whether stems use the AGB allometry in `agb_allometry`
 # in the stem table, see `agb_allometries` in ./func.R: false (default) or
 # true
@@ -269,13 +306,16 @@ param_name_vec <- c(
 # `crown_method` is whether quadrat AGB density is also estimated with tree
 # AGB spread over crowns, see ./08_agb_mc.R: "none" (default) or "custom"
 # `crown_custom` is the crown area allometry used if `crown_method` is
-# "custom", see `crownCustom()` in ./func.R
+# "custom", an equation or a model fitted with brms, see `crownCustom()` in
+# ./func.R
 param_optional_vec <- c(
-  "als_date",
+  "product_version",
   "quad_origin",
   "missing_diam_method",
+  "taxon_method",
   "taper_method",
   "taper_species",
+  "taper_custom",
   "stem_allometry",
   "corner_error",
   "agb_method",
@@ -287,13 +327,14 @@ param_optional_vec <- c(
   "crown_custom"
 )
 
-# Define RO-Crate parameter names, `author_orcid` is optional
+# Define RO-Crate parameter names
 rocrate_name_vec <- c(
   "author_name",
   "author_email",
   "affiliation",
   "license"
 )
+
 
 # Check all parameters present
 # `s3_dir` is only needed if `opt_s3` is TRUE
@@ -308,6 +349,10 @@ if (length(param_missing) > 0) {
 rocrate_missing <- setdiff(rocrate_name_vec, names(param$rocrate))
 if (length(rocrate_missing) > 0) {
   stop("Missing `rocrate` parameters: ", paste(rocrate_missing, collapse = ", "))
+}
+rocrate_extra <- setdiff(names(param$rocrate), rocrate_name_vec)
+if (length(rocrate_extra) > 0) {
+  warning("Unrecognised `rocrate` parameters: ", paste(rocrate_extra, collapse = ", "))
 }
 
 param_extra <- setdiff(names(param), c(param_name_vec, param_optional_vec))
@@ -330,13 +375,40 @@ for (i in names(param_choices)) {
   }
 }
 
-if (length(param$quad_dim) != 2 || !is.numeric(param$quad_dim)) {
-  stop("`quad_dim` must be two numbers, e.g. [50, 50]")
+# IDs are used in the names of directories and files
+for (i in c("site_id", "acquisition_id")) {
+  if (length(param[[i]]) != 1 || !grepl("^[A-Za-z0-9-]+$", as.character(param[[i]]))) {
+    stop("`", i, "` must only contain letters, numbers and hyphens, e.g. ",
+      if (i == "site_id") "\"PanamaCanal\"" else "\"2023\"")
+  }
 }
 
-if (length(param$raw_version) != 1 || !grepl("^[A-Za-z0-9-]+$", param$raw_version)) {
-  stop("`raw_version` must be a single version string, e.g. \"v1\", ",
-    "without underscores or dots")
+for (i in c("raw_dir", "out_dir")) {
+  if (length(param[[i]]) != 1 || !is.character(param[[i]]) || is.na(param[[i]]) || !nzchar(trimws(param[[i]]))) {
+    stop("`", i, "` must be the path of a directory, e.g. ",
+      if (i == "raw_dir") "\"./dat/sites/<SITE>/INV/<ACQUISITION>/L0/v1\"" else "\"./dat/sites/<SITE>/INV/<ACQUISITION>/v1\"")
+  }
+}
+
+# Name of this version of the outputs. Files written before this parameter
+# was added are named by the output directory, so that is the default
+if (is.null(param$product_version)) {
+  param$product_version <- gsub("[^A-Za-z0-9_-]+", "-", basename(param$out_dir))
+}
+param$product_version <- as.character(param$product_version)
+if (length(param$product_version) != 1 || is.na(param$product_version) ||
+  !grepl("^[A-Za-z0-9_-]+$", param$product_version)) {
+  stop("`product_version` must be a single name with only letters, numbers, ",
+    "hyphens and underscores, e.g. \"v1\"")
+}
+if (basename(param$out_dir) != param$product_version) {
+  message("`out_dir` ", param$out_dir, " is not named as `product_version` \"",
+    param$product_version, "\"")
+}
+
+if (length(param$quad_dim) != 2 || !is.numeric(param$quad_dim) ||
+  anyNA(param$quad_dim) || any(param$quad_dim <= 0)) {
+  stop("`quad_dim` must be two numbers > 0, e.g. [50, 50]")
 }
 
 if (length(param$outside_max_dist_m) != 1 || !is.numeric(param$outside_max_dist_m) ||
@@ -374,10 +446,16 @@ if (length(param$diam_error) != 1 ||
 if (is.null(param$quad_origin)) {
   param$quad_origin <- "centre"
 }
-if (is.null(param$missing_diam_method)) {
-  param$missing_diam_method <- "impute"
+if (is.null(param$taxon_method)) {
+  param$taxon_method <- "wfo"
 }
-if (!identical(param$missing_diam_method, "impute") && 
+if (!identical(param$taxon_method, "wfo") && !identical(param$taxon_method, "table")) {
+  stop("`taxon_method` must be one of: wfo, table")
+}
+if (is.null(param$missing_diam_method)) {
+  param$missing_diam_method <- "exclude"
+}
+if (!identical(param$missing_diam_method, "impute") &&
   !identical(param$missing_diam_method, "exclude")) {
   stop("`missing_diam_method` must be one of: impute, exclude")
 }
@@ -385,14 +463,40 @@ if (!identical(param$missing_diam_method, "impute") &&
 if (is.null(param$taper_method)) {
   param$taper_method <- "none"
 }
-if (!param$taper_method %in% c("none", "cushman2014", "cushman2021")) {
-  stop("`taper_method` must be one of: none, cushman2014, cushman2021")
+if (!param$taper_method %in% c("none", "cushman2014", "cushman2021", "custom")) {
+  stop("`taper_method` must be one of: none, cushman2014, cushman2021, custom")
+}
+# Taper model used if `taper_method` is "custom", as with `height_method` and
+# `height_custom`, see `taperCustom()` in ./func.R
+taper_custom <- NULL
+if (param$taper_method == "custom") {
+  if (is.null(param$taper_custom)) {
+    stop("`taper_method` is \"custom\", so `taper_custom` must give the ",
+      "taper model's `formula` and `parameters`, or a `model` fitted with brms")
+  }
+  taper_custom <- taperCustom(param$taper_custom)
+} else if (!is.null(param$taper_custom)) {
+  stop("`taper_custom` is given, so `taper_method` must be \"custom\" to use it")
 }
 if (!is.null(param$taper_species) && (!is.list(param$taper_species) ||
   is.null(names(param$taper_species)) ||
   !all(vapply(param$taper_species, is.numeric, logical(1))))) {
   stop("`taper_species` must be taxon names with numeric species terms, ",
     "e.g. {\"Ceiba pentandra\": 0.0495}")
+}
+
+param$growth_form_exclude <- unlist(param$growth_form_exclude)
+if (length(param$growth_form_exclude) > 0 && !is.character(param$growth_form_exclude)) {
+  stop("`growth_form_exclude` must be values of `growth_form`, e.g. [\"strangler\"]")
+}
+
+if (param$height_method == "custom") {
+  if (is.null(param$height_custom)) {
+    stop("`height_method` is \"custom\", so `height_custom` must give the ",
+      "height-diameter model's `formula`, `parameters` and `sigma`")
+  }
+  # Check the model can be built
+  invisible(heightCustom(param$height_custom))
 }
 
 # AGB allometries, see `agbAllometryParam()` in ./func.R. Trees use Chave et 
@@ -409,19 +513,9 @@ agb_allometries <- agb_allom$allometries
 agb_allom_default <- agb_allom$default
 param$agb_method <- agb_allom$method
 param$stem_allometry <- agb_allom$by_stem
-
-param$growth_form_exclude <- unlist(param$growth_form_exclude)
-if (length(param$growth_form_exclude) > 0 && !is.character(param$growth_form_exclude)) {
-  stop("`growth_form_exclude` must be values of `growth_form`, e.g. [\"strangler\"]")
-}
-
-if (param$height_method == "custom") {
-  if (is.null(param$height_custom)) {
-    stop("`height_method` is \"custom\", so `height_custom` must give the ",
-      "height-diameter model's `formula`, `parameters` and `sigma`")
-  }
-  # Check the model can be built
-  invisible(heightCustom(param$height_custom))
+if (param$agb_method == "custom") {
+  message("AGB allometry of the site: ", agb_allometries$custom$description,
+    " (", nrow(agb_allometries$custom$parameters), " set(s) of parameter values)")
 }
 
 # A local height-diameter model is fitted as a Bayesian model with the brms
@@ -430,6 +524,17 @@ if (param$height_method == "custom") {
 if (param$height_method == "field" && !requireNamespace("brms", quietly = TRUE)) {
   stop("`height_method` is \"field\", so the local height-diameter model is ",
     "fitted as a Bayesian model with the brms package, which is not installed")
+}
+
+if (is.null(param$corner_error)) {
+  param$corner_error <- "none"
+}
+if (length(param$corner_error) != 1 || 
+  !(param$corner_error %in% c("none", "residual", "rms") ||
+    (is.numeric(param$corner_error) && !is.na(param$corner_error) && 
+      param$corner_error >= 0))) {
+  stop("`corner_error` must be \"none\", \"residual\", \"rms\", or a ",
+    "standard deviation in m >= 0")
 }
 
 if (is.null(param$crown_method)) {
@@ -451,13 +556,6 @@ if (!(identical(param$quad_origin, "centre") || identical(param$quad_origin, "co
     all(param$quad_origin >= 0)))) {
   stop("`quad_origin` must be \"centre\", \"corner\", or two numbers >= 0, ",
     "the offset of the quadrat grid from the origin corner of each plot in m, e.g. [10, 10]")
-}
-
-if (!is.null(param$als_date)) {
-  param$als_date <- as.character(param$als_date)
-  if (length(param$als_date) != 1 || is.na(decDate(param$als_date))) {
-    stop("`als_date` must be a single date: YYYY-MM-DD, YYYY-MM or YYYY")
-  }
 }
 
 # Print parameters
@@ -485,7 +583,10 @@ GEO-TREES data products are organised in a strict directory hierarchy:
   * "L1" - re-formatted raw data (raw instrument)
   * "L2" - model-derived products at matching resolution of L1 
   * "L3" - variables mapped to uniform space-time grid scales
-* PRODUCTVERSION - Version of the code used to produce the data product, normally a GitHub release version of the code used to produce that data product.
+* PRODUCTVERSION - Name of the version of the data product, `product_version` in `param.yaml`, e.g. "v1". Each version is made with its own set of parameters.
+* SOFTWAREVERSION - Version of the code used to produce the data product, normally a GitHub release version, read from `version.yaml`.
+
+This is the hierarchy of official GEO-TREES data uploads. On your own computer, the processing workflow writes the L1, L2 and L3 datasets to `out_dir`, without a directory for the SOFTWAREVERSION, so that a run with a new version of the code replaces the outputs of the same PRODUCTVERSION. `export.R` copies the datasets of a run to the directories of the hierarchy, ready to upload, e.g. `Rscript export.R ./site_config/PanamaCanal/2025-01-01/v2/param.yaml`.
 
 Not all data products must utilise all levels of the directory hierarchy, and
 certain products may include additional levels where specified, but the order
@@ -549,20 +650,19 @@ L0 <- list(
   height = read.csv(file.path(indir, "hd.csv"), colClasses = colClass("height")),
 
   # Import field subplot bounds (optional)
-  subplot = read.csv(file.path(indir, "subplot.csv"), colClasses = colClass("subplot"))
+  subplot = read.csv(file.path(indir, "subplot.csv"), colClasses = colClass("subplot")),
+
+  # Import repeat diameter measurements (optional)
+  stem_dup = read.csv(file.path(indir, "stem_dup.csv"), colClasses = colClass("stem_dup"))
 )
 ```
 
-::: {.callout-warning title="TODO"}
-```{r}
-#| eval: false
-# Import local biomass allometry
-agb_allom <- readRDS(file.path(indir, "agb_allom.rds"))
-
-# Import local height-diameter allometry
-hd_allom <- readRDS(file.path(indir, "hd_allom.rds"))
-```
-:::
+Local allometries and models are not imported here. Models fitted with brms,
+e.g. a local AGB allometry, height-diameter model, taper model or crown area
+allometry, and files of parameter draws, are given by their paths in
+`param.yaml`, e.g. `agb_custom: {model: ".../agb_allom.rds", ...}`, and are
+read when the parameters are checked, see `agbCustom()`, `heightCustom()`,
+`taperCustom()` and `crownCustom()` in `func.R`. The example data use none.
 
 If you are on the MAAP platform and data is stored in an S3 bucket, use this
 method to copy the files to a local directory first.
@@ -676,17 +776,34 @@ filled with `NA` values.
 kable(head(L0$height, 5))
 ```
 
-::: {.callout-warning title="TODO"}
-Local biomass allometry
+The optional field subplot table gives the bounds of field subplots in the
+relative coordinates of each plot, matched to stems by `plot_id` and
+`subplot_id`. It is used to place trees without coordinates within their
+field subplot, see [Missing measurements].
 
-Local height-diameter allometry
-:::
+```{r}
+#| tbl-cap: "Example of optional L0 field subplot table."
+kable(head(L0$subplot, 5))
+```
+
+The optional repeat diameter measurement table contains a second,
+independent diameter measurement of some stems, matched to their original
+measurement by `plot_id` and `stem_id`. It is used to estimate diameter
+measurement error if `diam_error` is `"field"`, see [Estimate quadrat AGBD
+and propagate error].
+
+```{r}
+#| tbl-cap: "Example of optional L0 repeat diameter measurements table."
+kable(head(L0$stem_dup, 5))
+```
 
 Before processing, `valCheck()` runs a series of checks on the L0 data objects.
 It returns an error for values which would cause the processing to fail, or
 which are impossible, e.g. negative stem diameters, plot IDs which don't match
 between tables, or values outside the ranges given in the template files in
-`./templates/`. It returns a warning for values which are probably wrong, but
+`./templates/`, except a minimum diameter above 10 cm or a default POM above
+2 m in the plot table, and stem coordinates below 0, which return a warning.
+It returns a warning for values which are probably wrong, but
 which may be legitimate, e.g. stems mapped far outside the plot, stems
 without a `stem_id`, or field subplots which overlap, or which extend outside
 the plot.
@@ -700,6 +817,7 @@ valCheck(
   taxon = L0$taxa,
   height = L0$height,
   wd = L0$wd,
+  dup = L0$stem_dup,
   subplot = L0$subplot)
 ```
 
@@ -777,12 +895,34 @@ If `useCache = TRUE`, `correctTaxo()` creates a cache object containing
 previously queried taxonomic names, including the choices made during
 interactive matching. In the automated workflow this cache is saved with the
 raw data, to `wfo_cache.csv` in the directory containing `raw_dir`, e.g.
-`./dat/sites/<SITE>/INV/<ACQUISITION>/wfo_cache.csv`, a table with one row
+`./dat/sites/<SITE>/INV/<ACQUISITION>/L0/wfo_cache.csv`, a table with one row
 per submitted name, see `wfoCacheWrite()`. It is shared by all
-product versions of an acquisition, as a record of the choices made. Names are matched in chunks, and the cache is saved after
+versions of the raw data and of the outputs of an acquisition, as a record of the choices made. Names are matched in chunks, and the cache is saved after
 each chunk, so choices are kept if interactive matching is interrupted. Names
 which could not be matched in a batch run are not saved, so they are offered
 again in the next interactive run.
+
+Names can also be resolved by the user in the optional taxon table. Where
+the table gives the genus of a name, its genus and species take the place of
+the name, see `taxonResolve()` in `func.R`, e.g. a field name `"abarema
+barbouriana"` with genus `Jupunba` and species `barbouriana` in the table is
+submitted as `"Jupunba barbouriana"`. `taxon_method` in `param.yaml` says
+what is done with these names: with `"wfo"` (default) they are matched to
+World Flora Online like other names, and those which are not matched are used
+as they are in the table, and with `"table"` they are used as they are in the
+table, without matching. Names which the table does not resolve are matched
+from `taxon_name`. The family in the taxon table is also used for names
+whose family could not be matched, e.g. stems identified only to family, so
+that their wood density can be estimated at family level.
+
+World Flora Online does not always answer. A query which fails is tried three
+times, then the step stops. In the automated workflow,
+`options(inv.offline = TRUE)` matches names from the cache only, without an
+internet connection, and `options(inv.wfo_fail = "skip")`, set by the Shiny
+app, carries on with the names matched before, with a warning, rather than
+stopping. The example data come with their cache, `wfo_cache.csv`, so with
+`options(inv.offline = TRUE)` this section runs offline. Names which are not
+in the cache are then left unmatched, or used as they are in the taxon table.
 
 ```{r}
 # Combine taxa across tables
@@ -791,35 +931,102 @@ taxon_vec <- sort(unique(c(
   L0$wd$taxon_name,
   L0$height$taxon_name)))
 
+# Names which the user has resolved in the optional taxon table take the 
+# place of `taxon_name`: where the table gives the genus of a name, its genus 
+# and species are used, see `taxonResolve()` in ./func.R. `taxon_name` is not
+# changed in the stem table. `taxon_method` is what is done with these names:
+# "wfo" - they are matched to World Flora Online, like other names. Those
+#   which are not matched are used as they are in the table
+# "table" - they are used as they are in the table, and are not matched to
+#   World Flora Online
+# Names which the table does not resolve are matched from `taxon_name`
+taxon_res <- taxonResolve(L0$taxa, taxon_vec)
+taxon_tab <- !is.na(taxon_res$name)
+taxon_submit <- ifelse(taxon_tab, taxon_res$name, taxon_vec)
+taxon_wfo <- !(taxon_tab & param$taxon_method == "table")
+
 # Load WFO cache from previous processing
 wfoCacheRead(file.path(indir, "wfo_cache.csv"))
 
 # Prompt the user only in interactive sessions
 taxa_interactive <- interactive() && !isTRUE(getOption("inv.batch"))
 
+# Without an internet connection, `options(inv.offline = TRUE)` matches names
+# from the cache only
+taxa_api <- !isTRUE(getOption("inv.offline"))
+
 # Match names in chunks, saving the cache after each chunk
 # In the vignette the cache is saved to a temporary file
 wfo_path <- file.path(tempdir(), "wfo_cache.csv")
 chunk_size <- 25
-taxon_chunks <- split(taxon_vec, ceiling(seq_along(taxon_vec) / chunk_size))
+taxon_match <- sort(unique(taxon_submit[taxon_wfo]))
+taxon_chunks <- split(taxon_match, ceiling(seq_along(taxon_match) / chunk_size))
 taxa_list <- list()
-for (i in seq_along(taxon_chunks)) {
-  taxa_list[[i]] <- BIOMASS::correctTaxo(
-    genus = taxon_chunks[[i]], 
+wfoMatch <- function(x, api) {
+  BIOMASS::correctTaxo(
+    genus = x,
     species = NULL,
-    interactive = taxa_interactive, 
+    interactive = taxa_interactive,
     preferAccepted = TRUE,
     preferFuzzy = FALSE,
     sub_pattern = subPattern(),
     useCache = TRUE,
-    useAPI = TRUE,
+    useAPI = api,
     capacity = 60,
-    fill_time_s = 1, 
+    fill_time_s = 1,
     timeout = 60)
+}
+for (i in seq_along(taxon_chunks)) {
+  res <- NULL
+  if (taxa_api) {
+    # World Flora Online does not always answer: try three times
+    for (j in 1:3) {
+      res <- tryCatch(wfoMatch(taxon_chunks[[i]], TRUE), error = function(e) e)
+      if (!inherits(res, "error")) {
+        break
+      }
+      Sys.sleep(5)
+    }
+    if (inherits(res, "error")) {
+      stop("World Flora Online could not be reached: ", conditionMessage(res))
+    }
+  } else {
+    res <- wfoMatch(taxon_chunks[[i]], FALSE)
+  }
+  taxa_list[[i]] <- res
 
   wfoCacheWrite(wfo_path, rm_empty = !taxa_interactive)
 }
-stem_taxa_all <- bind_rows(taxa_list)
+taxa_match <- bind_rows(taxa_list)
+
+# One row per name in the data, with the match of the name which took its 
+# place, if any
+stem_taxa_all <- data.frame(nameOriginal = taxon_vec, stringsAsFactors = FALSE)
+for (i in c("nameSubmitted", "nameMatched", "nameAccepted", "familyAccepted", 
+  "genusAccepted", "speciesAccepted", "authorAccepted")) {
+  stem_taxa_all[[i]] <- if (nrow(taxa_match) > 0) {
+    as.character(taxa_match[[i]])[match(taxon_submit, taxa_match$nameOriginal)]
+  } else {
+    NA_character_
+  }
+}
+stem_taxa_all$nameModified <- if (nrow(taxa_match) > 0) {
+  as.logical(taxa_match$nameModified)[match(taxon_submit, taxa_match$nameOriginal)]
+} else {
+  NA
+}
+stem_taxa_all$nameSubmitted[!taxon_wfo] <- NA_character_
+
+# Names of the taxon table which are not matched to World Flora Online, 
+# either by choice or because no match was found, are used as they are
+taxon_given <- taxon_tab & is.na(stem_taxa_all$nameAccepted)
+stem_taxa_all$nameMatched[taxon_given] <- taxon_res$name[taxon_given]
+stem_taxa_all$nameAccepted[taxon_given] <- taxon_res$name[taxon_given]
+stem_taxa_all$familyAccepted[taxon_given] <- taxon_res$family[taxon_given]
+stem_taxa_all$genusAccepted[taxon_given] <- taxon_res$genus[taxon_given]
+stem_taxa_all$speciesAccepted[taxon_given] <- taxon_res$species[taxon_given]
+stem_taxa_all$nameModified[taxon_given] <- taxon_vec[taxon_given] != 
+  taxon_res$name[taxon_given]
 
 # Fill the family of names without a matched family, e.g. stems identified
 # only to family, from the optional taxon table, so that wood density can be
@@ -843,15 +1050,18 @@ with the method used to match each name and the number of stems affected. In
 the automated workflow this table is written to `report/taxa_review.csv`. Methods
 include `"AUTO"` (a single exact match), `"AUTO ACC"` (the only accepted name
 among several candidates), `"MANUAL"` (picked by the user), `"SKIP"` (skipped
-by the user), and `"EMPTY"` (no match found).
+by the user), `"EMPTY"` (no match found), and `"TABLE"` (used as it is in
+the taxon table, see above).
 
 ```{r}
 #| tab-cap: "Names changed or not matched during taxonomic name matching."
 # Create table of names which were changed or not matched, for review
 taxa_method <- vapply(stem_taxa_all$nameSubmitted, function(x) { 
-  m <- BIOMASS::getWFOCache()[[x]]$method
-  if (is.null(m) || is.na(x)) NA_character_ else m
+  m <- if (is.na(x)) NULL else BIOMASS::getWFOCache()[[x]]$method
+  if (is.null(m)) NA_character_ else m
 }, character(1), USE.NAMES = FALSE)
+# "TABLE" if the name is used as it is in the taxon table
+taxa_method[taxon_given] <- "TABLE"
 
 # Names are compared ignoring case and repeated whitespace
 nameStd <- function(x) tolower(trimws(gsub("\\s+", " ", x)))
@@ -1134,14 +1344,20 @@ e^{-b(h - 1.3)}$, where $d$ is the diameter measured at height $h$ and $D$ is
 the diameter at 1.3 m, set by `taper_method`. `"cushman2014"` uses the model
 of @Cushman2014 for Barro Colorado Island, Panama, with optional species terms
 in `taper_species`. `"cushman2021"` uses the general model of @Cushman2021,
-fitted at five lowland tropical forest sites, without its site effect. Only
+fitted at five lowland tropical forest sites, without its site effect.
+`"custom"` uses the model in `taper_custom`, either a `formula` of the taper
+parameter b with its `parameters`, or a model of b fitted with brms, used at
+the posterior mean of its parameters, see `taperCustom()` in `func.R`. It is
+built when the parameters are checked, in [Specify processing parameters].
+The uncertainty of the correction is not propagated to AGB. Only
 stems measured above 1.3 m are corrected, as the taper models were fitted to
 stems measured above buttresses, and palms are not corrected. The corrected
 diameter is used to estimate height and AGB, while the measured diameter,
 `diam_cm_meas`, is used for diameter thresholds, as the plots were sampled on
-measured diameters. The example data use the default, `"none"`.
+measured diameters. The example uses `"cushman2021"`.
 
 ```{r}
+#| message: true
 # Diameter at 1.3 m, corrected for taper, see `taper_method` in param.yaml
 # and `taperB()` in func.R. Stems without a POM were measured at the default
 # POM of the plot
@@ -1156,10 +1372,20 @@ if (param$taper_method != "none") {
     paste(stem_wd_all$genus[wd_i], stem_wd_all$species[wd_i])]
   sp_term[is.na(sp_term)] <- 0
   b <- taperB(stem_taper$diam_cm, hom, param$taper_method,
-    wd = stem_wd_all$meanWD[wd_i], sp_term = sp_term)
+    wd = stem_wd_all$meanWD[wd_i], sp_term = sp_term, custom = taper_custom)
   taper_corr <- !palm & !is.na(stem_taper$diam_cm) & !is.na(hom) & hom > 1.3 + 1e-6
   stem_taper$diam_cm[taper_corr] <- stem_taper$diam_cm[taper_corr] /
     exp(-b[taper_corr] * (hom[taper_corr] - 1.3))
+  msgTable(data.frame(
+    taper_method = param$taper_method,
+    n_stem_corrected = sum(taper_corr),
+    hom_m_median = median(hom[taper_corr]),
+    diam_change_pct_median = round(100 * median(stem_taper$diam_cm[taper_corr] /
+      stem_taper$diam_cm_meas[taper_corr] - 1), 1),
+    diam_change_pct_max = round(100 * max(stem_taper$diam_cm[taper_corr] /
+      stem_taper$diam_cm_meas[taper_corr] - 1), 1),
+    n_b_zero = sum(b[taper_corr] == 0)),
+    "Diameters measured above 1.3 m, corrected for taper:")
 }
 ```
 
@@ -1452,13 +1678,16 @@ The example data do not use stem allometries.
 Diameters are corrected for taper if `taper_method` is set, see [Estimate
 stem height]. Basal area is calculated from the measured diameter.
 
-Where trees have multiple stems, AGB is estimated for the tree from its
-equivalent diameter, $D_{eq} = \sqrt{\sum D_i^2}$, the diameter of a single
-stem with the same basal area as all its stems. Estimating AGB for each stem
-separately would underestimate the AGB of multi-stemmed trees, because AGB
-increases more than proportionally with stem diameter. Tree AGB is then shared
-among its stems in proportion to their basal area. Trees are formed from the
-stems used to estimate AGB density (see [Filter stem data]), grouped by
+How AGB is estimated for multi-stemmed trees is set by `multi_stem_method`.
+With `"stem"`, the default in the template `param.yaml`, AGB is estimated for each stem separately, as for a single-stemmed tree. With
+`"equivalent"`, AGB is estimated for the tree from its equivalent diameter,
+$D_{eq} = \sqrt{\sum D_i^2}$, the diameter of a single stem with the same
+basal area as all its stems, and tree AGB is then shared among its stems in
+proportion to their basal area. Because AGB increases more than
+proportionally with stem diameter, `"equivalent"` gives a multi-stemmed tree
+more AGB than the sum of its stems estimated separately. This example uses
+`"equivalent"`. With
+`"equivalent"`, trees are formed from the stems used to estimate AGB density (see [Filter stem data]), grouped by
 `tree_id` within each plot, using `recordFilter()`, `agbdFilter()` and
 `treeEquiv()` from `func.R`. Other stems, e.g. dead stems, and stems below the
 minimum diameter threshold of the plot, are treated as single-stemmed trees.
@@ -1613,7 +1842,7 @@ kable(tree_large, digits = 3)
 ```
 
 ```{r}
-#| fig-cap: "Tree AGB against diameter, on log scales, using the equivalent diameter of multi-stemmed trees. Points far from the main cloud may be data errors."
+#| fig-cap: "Tree AGB against diameter, on log scales. With `multi_stem_method: \"equivalent\"`, multi-stemmed trees use their equivalent diameter, otherwise each stem is a tree. Points far from the main cloud may be data errors."
 #| fig-width: 8
 #| fig-height: 6
 # Figure of tree AGB against equivalent diameter
@@ -1631,7 +1860,7 @@ p_agb
 ```
 
 ```{r}
-#| fig-cap: "Share of AGB in each 10 cm diameter class, for trees used to estimate AGB density, using the equivalent diameter of multi-stemmed trees. Numbers above the bars are the number of trees in each class."
+#| fig-cap: "Share of AGB in each 10 cm diameter class, for trees used to estimate AGB density. With `multi_stem_method: \"equivalent\"`, multi-stemmed trees use their equivalent diameter, otherwise each stem is a tree. Numbers above the bars are the number of trees in each class."
 #| fig-width: 8
 #| fig-height: 5
 # Figure of the share of AGB in each diameter class, for trees used to
@@ -1776,9 +2005,12 @@ ggplot(filter(L0$stem, as.character(record_id) %in% record_agbd, !is.na(diam_cm)
 
 ### Missing measurements
 
-Ideally every live stem would have a diameter and coordinates. Rather than
-excluding stems with missing measurements, which would underestimate AGBD,
-the uncertainty in their size or location is propagated to quadrat AGBD:
+Ideally every live stem would have a diameter and coordinates. By default,
+live stems without a diameter (`missing_diam_method: "exclude"`) and trees
+without coordinates (`unmapped_method: "exclude"`) are not included in AGB
+density estimates, which underestimates AGBD where many measurements are
+missing. Alternatively, the uncertainty in their size or location is
+propagated to quadrat AGBD, as in this example:
 
 * Stems without a diameter, if `missing_diam_method` is `"impute"`, have
   their diameter imputed in each Monte Carlo simulation by
@@ -1939,6 +2171,74 @@ plot_check <- BIOMASS::plotPolygonFit(
   ask = FALSE)
 ```
 
+The error of the GNSS coordinates of plot corners can be propagated to
+quadrat area, set by `corner_error` in `param.yaml`. With `"residual"`, its
+standard deviation is estimated from the residuals of the GNSS points around
+their fitted positions, pooled across plots, see `cornerErrorSD()` in
+`func.R`. With `"rms"`, it is estimated for each plot from the RMS errors
+reported by the GNSS receiver, `rover_easting_rms_m` and
+`rover_northing_rms_m` in the point table, see `cornerRmsSD()` in `func.R`.
+It can also be given as a standard deviation in m. Either way it is the SD of
+a single GNSS point, applied to each fitted corner, so it overestimates the
+error of corners fitted from repeated measurements. `divide_plot()` then
+shifts each plot corner by a random error in each simulation and rebuilds the
+quadrats, and in [Estimate quadrat AGBD and propagate error] the AGB of each
+quadrat in each simulation is divided by the area of the quadrat in that
+simulation. Stems stay in their quadrats, which are defined in field
+coordinates. The example uses `"residual"`: each plot has four GNSS points,
+so the procrustes fit, with three parameters, leaves five degrees of freedom
+per plot to estimate the error.
+
+```{r}
+#| message: true
+# Error of the GNSS coordinates of plot corners, see `corner_error` in
+# param.yaml. As many simulations as in [Estimate quadrat AGBD and propagate
+# error]
+corner_nsim <- 1000
+corner_plots <- unique(as.character(plot_check$corner_coord$plot_ID))
+corner_sd <- setNames(rep(0, length(corner_plots)), corner_plots)
+if (!identical(param$corner_error, "none")) {
+  corner_resid <- cornerErrorSD(pt_fit, plot_check$corner_coord, 
+    param$polygon_method, plot_check$outliers)
+  corner_tab <- corner_resid$plots
+  if (is.numeric(param$corner_error)) {
+    corner_tab$corner_sd_m <- param$corner_error
+  } else if (identical(param$corner_error, "residual")) {
+    if (is.na(corner_resid$sd)) {
+      stop("`corner_error` is \"residual\", but the error of GNSS points can't ",
+        "be estimated from the plot polygon fit, as the plots have no more ",
+        "points than the \"", param$polygon_method, "\" method uses. Give ",
+        "`corner_error` as a standard deviation in m, or \"rms\"")
+    }
+    corner_tab$corner_sd_m <- corner_resid$sd
+  } else {
+    corner_rms <- cornerRmsSD(pt_fit, corner_tab$plot_id, 
+      param$polygon_method, plot_check$outliers)
+    if (is.na(corner_rms$sd)) {
+      stop("`corner_error` is \"rms\", but no GNSS points used in the plot ",
+        "polygon fit have `rover_easting_rms_m` and `rover_northing_rms_m`")
+    }
+    no_rms <- corner_rms$plots$plot_id[corner_rms$plots$n_rms == 0]
+    if (length(no_rms) > 0) {
+      message(length(no_rms), " plot(s) without RMS errors of GNSS points use ",
+        "the SD over all points of the site, ", signif(corner_rms$sd, 3), " m: ",
+        paste(no_rms, collapse = ", "))
+    }
+    corner_tab <- merge(corner_tab, corner_rms$plots, by = "plot_id", sort = FALSE)
+  }
+  corner_sd[as.character(corner_tab$plot_id)] <- corner_tab$corner_sd_m
+  sd_rng <- signif(range(corner_tab$corner_sd_m), 3)
+  msgTable(corner_tab, paste0("GNSS error of plot points: SD ", 
+    if (sd_rng[1] == sd_rng[2]) sd_rng[1] else paste(sd_rng, collapse = "-"), 
+    " m in each of easting and northing (`corner_error`: ",
+    param$corner_error, "). Residuals of the plot polygon fit, pooled over ", 
+    sum(corner_tab$df[corner_tab$df > 0], na.rm = TRUE), 
+    " degrees of freedom, estimate ", signif(corner_resid$sd, 3), " m:"))
+  # The same simulated corners each time the step is run
+  set.seed(42)
+}
+```
+
 Next we divide the plot into 50x50 m (0.25 ha) quadrats using the
 `BIOMASS::divide_plot()` function. This function also assigns stem measurements
 to individual quadrats. Where a multi-stemmed tree has stems in more than one
@@ -2001,8 +2301,8 @@ divide_list <- lapply(split(corner_coord, corner_coord$plot_ID), function(cc) {
     tree_coords = if (!is.null(td)) c("x_quad", "y_quad") else NULL,
     corner_plot_ID = "plot_ID",
     tree_plot_ID = if (!is.null(td)) "plot_ID" else NULL,
-    sd_coord = NULL, 
-    n = 100)
+    sd_coord = if (any(corner_sd > 0)) corner_sd[[as.character(cc$plot_ID[1])]] else NULL, 
+    n = corner_nsim)
 })
 plot_divide <- list(
   sub_corner_coord = bind_rows(lapply(divide_list, function(x) {
@@ -2011,6 +2311,12 @@ plot_divide <- list(
   tree_data = bind_rows(lapply(divide_list, function(x) {
     if (is.null(x$tree_data)) NULL else as.data.frame(x$tree_data)
   })))
+
+# The area of each quadrat in each simulation of the plot corners, see
+# `corner_error` in param.yaml and `quadAreaSimu()` in func.R
+quad_area_simu <- if (any(corner_sd > 0)) {
+  do.call(rbind, lapply(divide_list, function(x) quadAreaSimu(x$simu_coord)))
+}
 ```
 
 ```{r}
@@ -2626,9 +2932,10 @@ residual error of their allometry, by passing the allometry to the
 `fitted_allom` argument of `AGBmonteCarlo()`. Diameters are corrected for
 taper if `taper_method` is set, see [Estimate stem height].
 
-As in [Estimate stem AGB], AGB is simulated for each multi-stemmed tree from
-its equivalent diameter, then shared among its stems in proportion to their
-basal area.
+As in [Estimate stem AGB], with `multi_stem_method: "equivalent"`, AGB is
+simulated for each multi-stemmed tree from its equivalent diameter, then
+shared among its stems in proportion to their basal area. With `"stem"`, each
+stem is simulated as a tree.
 
 `AGBmonteCarlo()` is run on groups of whole plots, or groups of whole quadrats
 for very large plots, rather than on each quadrat separately. This means that
@@ -2746,13 +3053,133 @@ share the simulated AGB of each tree among its stems:
 If repeat diameter measurements of some stems are available, a
 site-specific model of diameter measurement error can be estimated with
 `BIOMASS::fitDiamError()` and used instead of the model of Chave et al.
-(2004). The automated workflow does this if `diam_error` is `"field"`, see
-`08_agb_mc.R`. The example data have no repeat measurements, so we use the
-value of `diam_error` directly.
+(2004). This is done if `diam_error` is `"field"`. Repeat measurements in
+`stem_dup.csv` are paired with their original measurement by `plot_id` and
+`stem_id`, see `dupPairs()` in `func.R`. Pairs at a different POM, more than
+one year apart, or which differ by more than 20 cm, a likely data error, are
+not used. At least 30 pairs are needed to fit the model, and 200 to estimate
+the proportion of large errors, otherwise those of Chave et al. (2004) are
+used. The example data include 250 repeat measurements, and use
+`"field"`.
 
 ```{r}
 # Diameter measurement error, see `diam_error` in param.yaml
-diam_error <- if (identical(param$diam_error, "none")) NULL else param$diam_error
+if (identical(param$diam_error, "none")) {
+  diam_error <- NULL
+} else if (identical(param$diam_error, "field")) {
+  # Minimum number of repeat measurements needed to estimate the model, and to
+  # estimate the proportion of large errors
+  dup_n_min <- 30
+  dup_n_large <- 200
+
+  # Maximum difference between original and repeat measurements in cm.
+  # Larger differences, more than 4 standard deviations of the large errors of
+  # Chave et al. (2004), are treated as data errors, e.g. a misplaced decimal
+  # point, which should be corrected in the raw data rather than propagated as
+  # measurement error
+  dup_max_diff_cm <- 20
+
+  # Pair repeat measurements with their original measurements, matched by
+  # `plot_id` and `stem_id`, see `dupPairs()` in ./func.R. Pairs at a
+  # different POM, more than one year apart, or with very large differences
+  # are not used
+  diam_dup <- dupPairs(L0$stem_dup, L0$stem, dup_max_diff_cm)
+  if (any(diam_dup$status == "excluded: likely data error")) {
+    warning(sum(diam_dup$status == "excluded: likely data error"),
+      " repeat diameter measurements differ from the original measurement by ",
+      "more than ", dup_max_diff_cm, " cm, and are not used. Check `diam_dup`",
+      call. = FALSE)
+  }
+  dup_used <- diam_dup$status == "used"
+
+  if (sum(dup_used) < dup_n_min) {
+    warning("Only ", sum(dup_used), " repeat diameter measurements, at least ",
+      dup_n_min, " are needed. Using \"chave2004\" diameter measurement error",
+      call. = FALSE)
+    diam_error <- "chave2004"
+    diam_dup$prob_large <- NA_real_
+  } else {
+    # Original and repeat measurements are assumed to have the same error, so
+    # the model describes the error of a single measurement
+    diam_error <- fitDiamError(
+      D1 = diam_dup$diam_cm[dup_used],
+      D2 = diam_dup$diam_cm_dup[dup_used],
+      large = sum(dup_used) >= dup_n_large)
+    print(diam_error)
+
+    diam_dup$prob_large <- NA_real_
+    diam_dup$prob_large[dup_used] <- diam_error$pairs$prob_large
+
+    # With few repeat measurements, large errors can't be estimated, so the
+    # proportion and standard deviation of large errors from Chave et al.
+    # (2004) are used
+    if (!diam_error$large) {
+      message("Fewer than ", dup_n_large, " repeat diameter measurements, ",
+        "large diameter errors from Chave et al. (2004) are used")
+      diam_error$p_large <- 0.05
+      diam_error$sd_large <- 4.64
+    }
+
+    # A systematic difference between measurements is not propagated
+    if (!is.na(diam_error$bias_se) &&
+      abs(diam_error$bias) > 2 * diam_error$bias_se) {
+      warning("Systematic difference between original and repeat diameter ",
+        "measurements of ", signif(diam_error$bias, 2), " cm, this is not ",
+        "propagated to AGB. Check `diam_dup`", call. = FALSE)
+    }
+
+    # The model is applied to the equivalent diameter of multi-stemmed trees.
+    # Warn if trees are much larger than the repeat measurements
+    n_out <- sum(tree$diam_eq_cm > diam_error$D_range[2], na.rm = TRUE)
+    if (n_out > 0) {
+      warning(n_out, " trees are larger than the largest repeat diameter ",
+        "measurement (", round(diam_error$D_range[2], 1), " cm), diameter ",
+        "measurement error is extrapolated", call. = FALSE)
+    }
+
+  }
+
+
+  # Figure of differences between repeat diameter measurements, with the
+  # fitted measurement error model. The difference between two measurements,
+  # each with standard deviation s, has standard deviation sqrt(2) * s
+  if (is.list(diam_error)) {
+    dup_fig <- diam_dup %>%
+      filter(status == "used") %>%
+      mutate(
+        diam_mean_cm = (diam_cm + diam_cm_dup) / 2,
+        diff_cm = diam_cm - diam_cm_dup,
+        type = ifelse(!is.na(prob_large) & prob_large > 0.5,
+          "Likely large error", "Small error"))
+    dup_curve <- data.frame(diam_mean_cm = seq(min(dup_fig$diam_mean_cm),
+      max(dup_fig$diam_mean_cm), length.out = 200)) %>%
+      mutate(
+        upper = 1.96 * sqrt(2) * (diam_error$a + diam_error$b * diam_mean_cm),
+        lower = -upper)
+    p_dup <- ggplot() +
+      geom_hline(yintercept = 0, colour = fig_pal$line_muted) +
+      geom_point(data = dup_fig, aes(x = diam_mean_cm, y = diff_cm, colour = type),
+        size = 1.2, alpha = 0.6, shape = 16) +
+      geom_line(data = dup_curve, aes(x = diam_mean_cm, y = upper),
+        colour = fig_pal$ink, linewidth = 0.6, linetype = 2) +
+      geom_line(data = dup_curve, aes(x = diam_mean_cm, y = lower),
+        colour = fig_pal$ink, linewidth = 0.6, linetype = 2) +
+      scale_colour_manual(NULL, values = c("Small error" = fig_pal$series[1],
+        "Likely large error" = fig_pal$warn)) +
+      guides(colour = guide_legend(override.aes = list(alpha = 1, size = 2))) +
+      labs(
+        title = "Repeat diameter measurements",
+        subtitle = paste0(nrow(dup_fig), " pairs. Dashed lines: 95% range of ",
+          "differences from small errors, SD = ", signif(diam_error$a, 3),
+          " + ", signif(diam_error$b, 3), " D cm per measurement"),
+        x = "Mean diameter (cm)",
+        y = "Difference between measurements (cm)") +
+      themeFig()
+    print(p_dup)
+  }
+} else {
+  diam_error <- param$diam_error
+}
 
 # Simulate AGB of trees `x` which share the AGB allometry `allom`, see
 # `agb_allometries` in func.R. Returns a matrix of trees x simulations
@@ -3093,7 +3520,9 @@ which is what airborne lidar sees. Optionally (`crown_method: "custom"`),
 quadrat AGBD is also estimated with the AGB of each tree spread over its
 crown, a circle centred on the tree with area from the crown area allometry
 in `crown_custom`. The residual error of the allometry is drawn
-independently for each tree in each simulation. Crowns inside their home
+independently for each tree in each simulation. For an allometry fitted with
+brms, each simulation also uses one posterior draw of its parameters, see
+`crownArea()` in `func.R`. Crowns inside their home
 quadrat are assigned to it, and crowns crossing a quadrat edge are split
 among quadrats by the share of 512 points spread evenly over the crown in
 each quadrat, see `crownAlloc()` in `func.R`. The part of a crown outside
@@ -3104,9 +3533,9 @@ allocation. Crown area is predicted from the measured diameter, the
 equivalent diameter of the measured diameters of multi-stemmed trees, not
 corrected for taper, as crown allometries are fitted to measured diameters.
 It is not predicted from the simulated diameter, as `AGBmonteCarlo()` does
-not return simulated diameters. The example data use the default, `"none"`, so here we use the
-crown area allometry of @MartinezCano2019 for Barro Colorado Island to
-illustrate, without adding it to the results:
+not return simulated diameters. The example uses `crown_method: "custom"`,
+with the crown area allometry of @MartinezCano2019 for Barro Colorado
+Island:
 
 ```{r}
 # Crown area allometry, see `crown_custom` in param.yaml
@@ -3177,8 +3606,10 @@ crown_list <- lapply(plot_vec, function(x) {
   nq <- nrow(grid$quad)
   delta <- vapply(seq_len(nsim), function(j) {
     r <- numeric(nrow(tr))
+    # A crown area allometry fitted with brms uses one posterior draw of its
+    # parameters in each simulation
     r[has_crown] <- sqrt(crownArea(crown_mod, tr$diam_crown_cm[has_crown],
-      rnorm(sum(has_crown))) / pi)
+      rnorm(sum(has_crown)), sim = j) / pi)
     crown_q <- crownAlloc(tr$x, tr$y, agb_t[, j], r, tr$home, grid, crown_tmpl)
     stem_q <- numeric(nq)
     s_q <- rowsum(agb_t[, j], tr$home)
@@ -3300,6 +3731,26 @@ ggplot() +
   theme(aspect.ratio = 1)
 ```
 
+If `corner_error` is set, the AGB density of each quadrat in each
+simulation is corrected to the area of the quadrat in that simulation, see
+[Fit plot spatial polygons]:
+
+```{r}
+# Error of the GNSS coordinates of plot corners, see `corner_error` in
+# param.yaml. The AGB of each quadrat in each simulation is divided by the
+# area of the quadrat in that simulation, in place of its area from the
+# fitted corners
+if (!is.null(quad_area_simu)) {
+  stopifnot(all(quad_agb_simu$quadrat_id %in% rownames(quad_area_simu)))
+  quad_agb_simu$area_ha_sim <- quad_area_simu[cbind(
+    match(quad_agb_simu$quadrat_id, rownames(quad_area_simu)), quad_agb_simu$sim)]
+  area_fit <- quad_area$area_ha[match(quad_agb_simu$quadrat_id, quad_area$subplot_ID)]
+  quad_agb_simu <- quad_agb_simu %>%
+    mutate(across(any_of(c("agbd_Mg_ha", "agbd_Mg_ha_crown")), 
+      ~.x * area_fit / area_ha_sim))
+}
+```
+
 Finally extract relevant summary statistics from the AGBD error propagation:
 
 ```{r}
@@ -3342,6 +3793,8 @@ quad_area_join <- quad_area %>%
 plot_agb_mc <- quad_agb_simu %>%
   mutate(plot_id = as.character(plot_id)) %>%
   inner_join(., quad_area_join, by = c("plot_id", "quadrat_id")) %>%
+  # With `corner_error`, the area of each quadrat in each simulation
+  mutate(area_ha = if ("area_ha_sim" %in% names(.)) area_ha_sim else area_ha) %>%
   group_by(plot_id, sim) %>%
   summarise(agbd_Mg_ha = sum(agbd_Mg_ha * area_ha) / sum(area_ha), 
     .groups = "drop") %>%
@@ -3961,7 +4414,7 @@ param_fil[["quad_dim"]] <- NULL
 if (param_fil$opt_s3) { 
   param_fil[["raw_dir"]] <- param_fil$s3_dir
 } 
-param_fil[c("site_id", "acquisition_id", "out_dir", "quad_dim", "s3_dir", "opt_s3", "rocrate", "als_date", "quad_origin", "missing_diam_method")] <- NULL
+param_fil[c("site_id", "acquisition_id", "out_dir", "quad_dim", "s3_dir", "opt_s3", "rocrate", "quad_origin", "missing_diam_method")] <- NULL
 # Parameters with several or named values, e.g. `height_custom`, as one
 # column each, see `paramString()` in func.R
 param_fil <- lapply(param_fil, paramString)
@@ -4013,12 +4466,16 @@ GEO-TREES directory hierarchy.
 # Create sanitised software version string for filenames
 software_version_sanit <- gsub("\\.", "-", param$software_version)
 
+# Label of the outputs, the name of the product version, with underscores
+# as hyphens
+out_label <- gsub("_", "-", param$product_version)
+
 # Construct output filenames
 L1_filename <- paste(
     param$site_id, 
     "INV", 
     param$acquisition_id, 
-    param$product_version,
+    out_label,
     software_version_sanit, 
     "L1", 
   sep = "_")
@@ -4027,7 +4484,7 @@ L2_filename <- paste(
     param$site_id, 
     "INV", 
     param$acquisition_id, 
-    param$product_version,
+    out_label,
     software_version_sanit, 
     "L2", 
   sep = "_")
@@ -4036,7 +4493,7 @@ L3_filename <- paste(
     param$site_id, 
     "INV", 
     param$acquisition_id, 
-    param$product_version,
+    out_label,
     software_version_sanit, 
     "L3", 
   sep = "_")
@@ -4044,7 +4501,7 @@ L3_filename <- paste(
 # Create output directories
 L_list <- c("L1", "L2", "L3")
 L_dir_list <- lapply(L_list, function(x) { 
-  file.path(param$out_dir, software_version_sanit, x)
+  file.path(param$out_dir, x)
 })
 names(L_dir_list) <- L_list
 ```
@@ -4070,8 +4527,7 @@ st_write(L3_quad, file.path(L_dir_list[["L3"]], paste0(L3_filename, "_quad", ".g
 
 Finally, we can construct the RO-Crate files which sit alongside each data
 product. The author, affiliation, and license are taken from the `rocrate`
-section of `param.yaml`. If `author_orcid` is provided, it is used as the
-identifier of the author.
+section of `param.yaml`.
 
 ```{r}
 # Construct RO-crates
@@ -4082,13 +4538,9 @@ rocrateId <- function(x) {
   paste0("#", gsub("^-|-$", "", gsub("[^a-z0-9]+", "-", tolower(x))))
 }
 
-# Author, identified by ORCID if provided
+# Author, identified by their name
 me <- entity(
-  x = if (!is.null(param$rocrate$author_orcid)) {
-    param$rocrate$author_orcid 
-  } else { 
-    rocrateId(param$rocrate$author_name)
-  },
+  x = rocrateId(param$rocrate$author_name),
   type = "Person",
   name = param$rocrate$author_name,
   email = param$rocrate$author_email
@@ -4226,6 +4678,7 @@ rocrate_list <- lapply(names(L_outfile_list), function(x) {
   rc %>%
     add_entity_value(id = "./", key = "author", value = list(`@id` = me$`@id`)) %>%
     add_entity_value(id = "./", key = "license", value = list(`@id` = lic$`@id`)) %>%
+    add_entity_value(id = "./", key = "version", value = param$product_version) %>%
     add_entity_value(id = "./", key = "hasPart", 
       value = c(
         list(

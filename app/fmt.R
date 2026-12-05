@@ -59,10 +59,12 @@ app_tables <- list(
 app_fmt_script <- c(
   "# Format tables uploaded in the GEO-TREES Shiny app",
   "# Written by ./app/app.R. The tables in the raw data directory are in the",
-  "# GEO-TREES format, see ./templates/. They are tidied and checked by",
-  "# `appFmt()` in ./app/fmt.R, and written to `outdir`",
+  "# GEO-TREES format, see ./templates/, or are raw tables with a mapping,",
+  "# `fmt_map.yaml`, which says how they are formatted. They are formatted,",
+  "# tidied and checked by `appFmt()` in ./app/fmt.R, and written to `outdir`",
+  "# `code_dir`, the directory of the pipeline code, is set by `runSite()`",
   "",
-  "source(\"./app/fmt.R\", local = TRUE)",
+  "source(file.path(code_dir, \"app\", \"fmt.R\"), local = TRUE)",
   "appFmt(indir, outdir, param, environment())")
 
 #' Was a format script written by the app?
@@ -240,11 +242,54 @@ appFmtTable <- function(file, name, cols, param, ptFormat, decDate, dateRes) {
   x
 }
 
+#' Name of the mapping of raw tables in the raw data directory
+app_raw_map <- "fmt_map.yaml"
+
+#' Format the raw tables of a raw data directory as GEO-TREES tables
+#'
+#' Raw tables which were formatted on the pages "Format raw data" of the
+#' app are saved as they were uploaded, with their mapping, `fmt_map.yaml`,
+#' see `rawFmt()` in ./raw.R. The GEO-TREES tables are made from them each
+#' time the format step is run
+#'
+#' @param indir directory of raw data, `raw_dir`
+#' @param dir directory to write the tables to, as .csv files
+#' @param code_dir directory of the pipeline code, to read ./raw.R if its
+#'     functions are not loaded
+#'
+#' @return named character vector of the paths of the tables written,
+#'     named as `app_tables`. Tables in `skip` of the mapping are not
+#'     written. Empty if `indir` has no mapping
+#'
+appFmtRaw <- function(indir, dir, code_dir = NULL) {
+  f <- file.path(indir, app_raw_map)
+  if (!file.exists(f)) {
+    return(character(0))
+  }
+  if (!exists("rawFmt", mode = "function")) {
+    source(file.path(code_dir, "app", "raw.R"), local = TRUE)
+  }
+  map <- rawMapRead(f)
+  fmt <- rawFmt(rawReadAll(map, indir), map)
+  dir.create(dir, showWarnings = FALSE, recursive = TRUE)
+  out <- character(0)
+  for (i in setdiff(intersect(names(app_tables), names(fmt)), unlist(map$skip))) {
+    if (!is.null(fmt[[i]])) {
+      out[[i]] <- file.path(dir, app_tables[[i]]$file)
+      utils::write.csv(fmt[[i]], out[[i]], row.names = FALSE, na = "")
+    }
+  }
+  out
+}
+
 #' Format the tables of an acquisition uploaded in the app
 #'
-#' Run by ./site_config/<SITE>/<ACQUISITION>/01_fmt.R, see `app_fmt_script`
+#' Run by ./site_config/<SITE>/<ACQUISITION>/01_fmt.R, see `app_fmt_script`.
+#' A table is read from its file in the GEO-TREES format in `indir`, e.g.
+#' `stem.csv`. Without that file, it is made from the raw tables of `indir`
+#' and their mapping, see `appFmtRaw()`
 #'
-#' @param indir directory of raw data, `raw_dir`/`raw_version`
+#' @param indir directory of raw data, `raw_dir`
 #' @param outdir output directory of ./01_fmt.R
 #' @param param parameters, from ./00_param.R
 #' @param env environment of the step, with the column spec tables, e.g.
@@ -253,8 +298,17 @@ appFmtTable <- function(file, name, cols, param, ptFormat, decDate, dateRes) {
 #' @return invisibly, a named list of the tables
 #'
 appFmt <- function(indir, outdir, param, env = parent.frame()) {
+  raw <- appFmtRaw(indir, tempfile("raw_fmt_"),
+    if (exists("code_dir", envir = env)) get("code_dir", envir = env))
+  if (length(raw) > 0) {
+    message("Tables formatted from raw tables, see ", file.path(indir, app_raw_map), ": ",
+      paste(names(raw), collapse = ", "))
+  }
   tabs <- lapply(setNames(names(app_tables), names(app_tables)), function(i) {
     f <- file.path(indir, app_tables[[i]]$file)
+    if (!file.exists(f) && i %in% names(raw)) {
+      f <- raw[[i]]
+    }
     if (!file.exists(f)) {
       if (app_tables[[i]]$required) {
         stop("Table '", i, "' not found: ", f, call. = FALSE)

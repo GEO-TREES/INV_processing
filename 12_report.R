@@ -649,7 +649,8 @@ site_summ <- bind_rows(
   sRow("Provenance", "Site ID", param$site_id),
   sRow("Provenance", "Acquisition ID", param$acquisition_id),
   sRow("Provenance", "Product version", param$product_version),
-  sRow("Provenance", "Raw data version", param$raw_version),
+  sRow("Provenance", "Output directory", param$out_dir),
+  sRow("Provenance", "Raw data directory", param$raw_dir),
   sRow("Provenance", "INV_processing version", param$software_version),
   sRow("Provenance", "BIOMASS version", bm_version),
   sRow("Provenance", "R version", paste(R.version$major, R.version$minor, sep = ".")),
@@ -918,7 +919,7 @@ choice <- bind_rows(
     if (identical(param$corner_error, "none")) {
       "Not propagated"
     } else {
-      corner_err <- read.csv(file.path(param$out_dir, software_version_sanit, 
+      corner_err <- read.csv(file.path(ver_dir, 
         "07_quad", "corner_error.csv"))
       sd_rng <- signif(range(corner_err$corner_sd_m), 3)
       paste0("Each plot corner is shifted by a random error in each simulation, ",
@@ -949,8 +950,7 @@ choice <- bind_rows(
 
 # Write processing choices as Markdown, for reading alongside the data
 choice_md <- c(
-  paste("# Processing choices:", param$site_id, param$acquisition_id,
-    param$product_version),
+  paste("# Processing choices:", param$site_id, param$acquisition_id, out_label),
   "",
   paste0("INV_processing ", param$software_version, ", BIOMASS ", bm_version,
     ", processed ", format(Sys.Date()), "."),

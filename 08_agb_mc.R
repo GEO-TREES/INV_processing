@@ -782,8 +782,8 @@ if (param$crown_method != "none") {
 # divided by the area of the quadrat in that simulation, in place of its
 # area from the fitted corners
 if (!identical(param$corner_error, "none") && 
-  file.exists(file.path(param$out_dir, software_version_sanit, "07_quad", "quad_area_simu.rds"))) {
-  quad_area_simu <- readRDS(file.path(param$out_dir, software_version_sanit, 
+  file.exists(file.path(ver_dir, "07_quad", "quad_area_simu.rds"))) {
+  quad_area_simu <- readRDS(file.path(ver_dir, 
     "07_quad", "quad_area_simu.rds"))
   stopifnot(all(quad_agb_simu$quadrat_id %in% rownames(quad_area_simu)))
   if (max(quad_agb_simu$sim) > ncol(quad_area_simu)) {

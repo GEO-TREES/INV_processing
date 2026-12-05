@@ -51,15 +51,17 @@ test_that("default parameters of simulated sites are valid", {
   expect_equal(e$param$agb_method, "regional")
   expect_false(e$param$stem_allometry)
   expect_equal(e$agb_allom_default, "chave2014")
-  expect_true(dir.exists(dirname(e$ver_dir)) || TRUE)
-  expect_match(e$ver_dir, "out/v[0-9-]+$")
+  # Outputs are written to `out_dir` itself, without a directory of the
+  # software version
+  expect_equal(e$ver_dir, e$param$out_dir)
+  expect_equal(e$report_dir, file.path(e$param$out_dir, "report"))
 })
 
 test_that("optional parameters take their defaults when left out", {
   e <- paramRun(quad_origin = NULL, missing_diam_method = NULL, taper_method = NULL,
     corner_error = NULL, crown_method = NULL, agb_method = NULL, stem_allometry = NULL)
   expect_equal(e$param$quad_origin, "centre")
-  expect_equal(e$param$missing_diam_method, "impute")
+  expect_equal(e$param$missing_diam_method, "exclude")
   expect_equal(e$param$taper_method, "none")
   expect_equal(e$param$corner_error, "none")
   expect_equal(e$param$crown_method, "none")
@@ -71,7 +73,7 @@ test_that("required parameters must be present", {
   for (i in c("site_id", "quad_dim", "height_method", "wd_method", "polygon_method",
     "outside_max_dist_m", "corner_outlier_dist_m", "quad_grid_tol", "height_field",
     "agbd_diam_min_cm", "include_broken", "multi_stem_method", "unmapped_method",
-    "diam_error", "product_version", "raw_version", "rocrate")) {
+    "diam_error", "rocrate")) {
     args <- setNames(list(NULL), i)
     expect_error(do.call(paramRun, args), "Missing parameters", info = i)
   }
@@ -137,6 +139,8 @@ test_that("numeric parameters are checked", {
   expect_error(paramRun(quad_dim = 50), "quad_dim")
   expect_error(paramRun(quad_dim = c(50, 50, 50)), "quad_dim")
   expect_error(paramRun(quad_dim = c("a", "b")), "quad_dim")
+  expect_error(paramRun(quad_dim = c(50, 0)), "quad_dim")
+  expect_error(paramRun(quad_dim = c(-50, 50)), "quad_dim")
   expect_error(paramRun(outside_max_dist_m = -1), "outside_max_dist_m")
   expect_error(paramRun(outside_max_dist_m = "1"), "outside_max_dist_m")
   expect_equal(paramRun(outside_max_dist_m = 0)$param$outside_max_dist_m, 0)
@@ -157,17 +161,42 @@ test_that("logical parameters must be true or false", {
   expect_error(paramRun(include_broken = c(TRUE, FALSE)), "include_broken")
   # YAML `yes` and `no` are read as true and false
   p <- simParam()
+  p$out_dir <- tempfile("out_")
+  p$raw_dir <- tempfile("L0_")
   p$include_broken <- NULL
   y <- paste0(yaml::as.yaml(p), "include_broken: no\n")
   expect_false(paramRun(file = y)$param$include_broken)
   expect_error(paramRun(stem_allometry = "yes please"), "stem_allometry")
 })
 
-test_that("`raw_version` must be a single version string", {
-  expect_error(paramRun(raw_version = "v1_1"), "raw_version")
-  expect_error(paramRun(raw_version = "v1.1"), "raw_version")
-  expect_error(paramRun(raw_version = c("v1", "v2")), "raw_version")
-  expect_equal(paramRun(raw_version = "v2-fixed")$param$raw_version, "v2-fixed")
+test_that("retired `raw_version` is unrecognised", {
+  expect_warning(paramRun(raw_version = "v1"), "Unrecognised parameters.*raw_version")
+})
+
+test_that("`product_version` names the outputs, and need not name `out_dir`", {
+  # Not given: the name of the output directory, without a message
+  expect_no_message(e <- paramRun(), message = "product_version")
+  expect_equal(e$param$product_version, "out")
+  expect_equal(e$out_label, "out")
+  # Given: it labels the files, and the output directory can have another name
+  expect_message(e <- paramRun(product_version = "v2"), "is not named as `product_version` \"v2\"")
+  expect_equal(e$out_label, "v2")
+  expect_equal(e$ver_dir, e$param$out_dir)
+  expect_no_message(paramRun(product_version = "out"), message = "product_version")
+  # A number is read as a name
+  expect_equal(suppressMessages(paramRun(product_version = 2))$out_label, "2")
+  # Underscores are allowed, and are hyphens in file names, where 
+  # underscores separate the parts of a name
+  e <- suppressMessages(paramRun(product_version = "v1_b"))
+  expect_equal(e$param$product_version, "v1_b")
+  expect_equal(e$out_label, "v1-b")
+  # A file without `product_version` in a directory named with an underscore
+  e <- paramRun(out_dir = file.path(tempdir(), "big_quads"))
+  expect_equal(e$param$product_version, "big_quads")
+  # Only letters, numbers, hyphens and underscores
+  expect_error(paramRun(product_version = "v1.2"), "product_version")
+  expect_error(paramRun(product_version = "v 1"), "product_version")
+  expect_error(paramRun(product_version = c("v1", "v2")), "product_version")
 })
 
 test_that("`diam_error` is a method or a positive standard deviation", {
@@ -225,6 +254,19 @@ test_that("`taper_species` are named numbers", {
   expect_error(paramRun(taper_species = list("Ceiba pentandra" = "high")), "taper_species")
 })
 
+test_that("site and acquisition IDs only have letters, numbers and hyphens", {
+  # The file is not in a directory of these names, which is only a warning
+  expect_equal(suppressWarnings(paramRun(site_id = "Sim-Site2"))$param$site_id, "Sim-Site2")
+  expect_error(paramRun(site_id = "Sim_Site"), "site_id")
+  expect_error(paramRun(site_id = "Sim Site"), "site_id")
+  expect_error(paramRun(site_id = "Sim/Site"), "site_id")
+  expect_error(paramRun(site_id = ""), "site_id")
+  expect_error(paramRun(acquisition_id = "2024.1"), "acquisition_id")
+  expect_error(paramRun(acquisition_id = c("2024", "2025")), "acquisition_id")
+  expect_equal(suppressWarnings(paramRun(acquisition_id = "2024-b"))$param$acquisition_id, 
+    "2024-b")
+})
+
 test_that("custom height models are needed and checked if `height_method` is custom", {
   expect_error(paramRun(height_method = "custom"), "height_custom")
   expect_error(paramRun(height_method = "custom", height_custom = list(formula = "a * D")),
@@ -248,6 +290,14 @@ test_that("custom AGB allometries must match `agb_method` and height", {
     "units")
   expect_error(paramRun(agb_method = "custom", agb_custom = modifyList(eq, list(units = "g"))),
     "units")
+  # `sigma` may be 0, an allometry treated as exact, but not negative
+  e <- paramRun(agb_method = "custom", agb_custom = modifyList(eq, list(sigma = 0)))
+  expect_equal(e$agb_allometries$custom$parameters$sigma, 0)
+  expect_error(paramRun(agb_method = "custom", agb_custom = modifyList(eq, list(sigma = -1))),
+    "sigma")
+  e <- paramRun(stem_allometry = TRUE,
+    stem_allometry_custom = list(exact = modifyList(eq, list(sigma = 0))))
+  expect_equal(e$param$stem_allometry_custom$exact$sigma, 0)
   # An allometry with height needs a height-diameter model
   eq_h <- modifyList(eq, list(formula = "a * (D^2 * H)^b"))
   expect_error(paramRun(agb_method = "custom", agb_custom = eq_h), "height")

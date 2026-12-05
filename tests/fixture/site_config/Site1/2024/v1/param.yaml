@@ -1,15 +1,14 @@
 site_id: Site1
 acquisition_id: '2024'
+product_version: v1
 out_dir: ./dat/sites/Site1/INV/2024/v1
-raw_dir: ./dat/sites/Site1/INV/2024/L0
-raw_version: v1
-s3_dir: GEO-TREES_INV/dat/sites/Site1/INV/2024/L0
+raw_dir: ./dat/sites/Site1/INV/2024/L0/v1
+s3_dir: GEO-TREES_INV/dat/sites/Site1/INV/2024/L0/v1
 quad_dim:
 - 50
 - 50
 quad_origin: centre
 opt_s3: no
-product_version: v1
 height_method: regional
 wd_method: regional
 polygon_method: procrustes

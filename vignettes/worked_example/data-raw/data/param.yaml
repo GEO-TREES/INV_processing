@@ -1,28 +1,39 @@
 site_id: Site1
 acquisition_id: '2024'
+product_version: v1
 out_dir: ./dat/sites/Site1/INV/2024/v1
-raw_dir: ./dat/sites/Site1/INV/2024/L0
-raw_version: v1
-s3_dir: GEO-TREES_INV/dat/sites/Site1/INV/2024/L0
+raw_dir: ./dat/sites/Site1/INV/2024/L0/v1
+s3_dir: GEO-TREES_INV/dat/sites/Site1/INV/2024/L0/v1
 quad_dim:
 - 50
 - 50
 quad_origin: centre
 opt_s3: no
-product_version: v1
-height_method: regional
-wd_method: regional
+height_method: field
+wd_method: field
 polygon_method: procrustes
 outside_max_dist_m: 0
 corner_outlier_dist_m: 10
+corner_error: residual
 quad_grid_tol: 0.1
-height_field: best
+height_field: log2
 agbd_diam_min_cm: 0
 include_broken: yes
 multi_stem_method: equivalent
 unmapped_method: random
 missing_diam_method: impute
-diam_error: chave2004
+taxon_method: wfo
+taper_method: cushman2021
+diam_error: field
+crown_method: custom
+crown_custom:
+  formula: a * D^b
+  parameters:
+    a: 0.57
+    b: 1.34
+  sigma: 0.549
+  link: log
+  reference: Martinez-Cano et al. (2019)
 rocrate:
   author_name: John L. Godlee
   author_email: GodleeJ@si.edu

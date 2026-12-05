@@ -561,12 +561,10 @@ simParam <- function(site_id = "SimSite", acquisition_id = "2024") {
     acquisition_id = acquisition_id,
     out_dir = NA,
     raw_dir = NA,
-    raw_version = "v1",
     s3_dir = "none",
     quad_dim = c(20, 20),
     quad_origin = "centre",
     opt_s3 = FALSE,
-    product_version = "v1",
     height_method = "regional",
     wd_method = "regional",
     polygon_method = "procrustes",
@@ -626,13 +624,13 @@ simSiteWrite <- function(sim, dir, param = list(), files = list()) {
   for (i in names(files)) {
     file.copy(files[[i]], file.path(in_dir, i), overwrite = TRUE)
   }
-  file.copy("./vignettes/worked_example/data-raw/data/wfo_cache.csv", dir,
+  file.copy("./vignettes/worked_example/data-raw/data/wfo_cache.csv", raw_dir,
     overwrite = TRUE)
   file.copy("./tests/sim/01_fmt.R", acq_dir, overwrite = TRUE)
 
   p <- simParam(site_id, acq)
   p$out_dir <- file.path(dir, "out")
-  p$raw_dir <- raw_dir
+  p$raw_dir <- in_dir
   p <- modifyList(p, param)
   # Paths of files in param.yaml, e.g. `model` of `agb_custom`, are relative
   # to the raw data directory if they start with "L0:"

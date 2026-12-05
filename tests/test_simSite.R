@@ -200,14 +200,14 @@ test_that("simSiteWrite() lays out a site as runSite() expects", {
     agb_custom = list(model = "L0:model.rds"), wd_method = NULL))
   expect_equal(p_file, file.path(dir, "site_config", "SimSite", "2024", "v1", "param.yaml"))
   expect_true(file.exists(file.path(dir, "site_config", "SimSite", "2024", "01_fmt.R")))
-  expect_true(file.exists(file.path(dir, "wfo_cache.csv")))
+  expect_true(file.exists(file.path(dir, "L0", "wfo_cache.csv")))
   expect_setequal(list.files(file.path(dir, "L0", "v1")),
     c("stem.csv", "plot.csv", "pt.csv", "height.csv"))
   p <- yaml::read_yaml(p_file)
   expect_equal(p$quad_dim, c(25, 25))
   expect_null(p$wd_method)
   expect_equal(p$agb_custom$model, file.path(dir, "L0", "v1", "model.rds"))
-  expect_equal(p$raw_dir, file.path(dir, "L0"))
+  expect_equal(p$raw_dir, file.path(dir, "L0", "v1"))
 })
 
 setwd(old_wd)

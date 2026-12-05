@@ -181,8 +181,9 @@ test_that("plot table checks", {
   l <- makeL0(); l$plot$plot_id[2] <- "P1"
   expect_error(runCheck(l), "`plot_id` must be unique")
 
-  l <- makeL0(); l$plot$acquisition_id <- "03/08/2024"; l$stem$acquisition_id <- "03/08/2024"
-  expect_error(runCheck(l), "YYYY, YYYY-MM, or YYYY-MM-DD")
+  # An acquisition ID need not be a date
+  l <- makeL0(); l$plot$acquisition_id <- "census-3"; l$stem$acquisition_id <- "census-3"
+  expect_no_error(suppressWarnings(runCheck(l)))
 
   l <- makeL0(); l$plot$meas_dead[1] <- NA
   expect_error(runCheck(l), "NAs not allowed in: `meas_dead`")
@@ -199,7 +200,10 @@ test_that("plot table checks", {
   expect_silent(runCheck(l))
 
   l <- makeL0(); l$plot$meas_pom_default_m[1] <- 3
-  expect_error(runCheck(l), "meas_pom_default_m` must be <= 2")
+  expect_warning(runCheck(l), "meas_pom_default_m` must be <= 2")
+
+  l <- makeL0(); l$plot$meas_diam_min_cm[1] <- 20
+  expect_warning(runCheck(l), "meas_diam_min_cm` must be <= 10")
 })
 
 test_that("plot point table checks", {

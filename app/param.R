@@ -13,12 +13,11 @@ appParamDefault <- function() {
   list(
     site_id = "",
     acquisition_id = "",
+    product_version = "v1",
     out_dir = "",
     raw_dir = "",
-    raw_version = "",
     quad_dim = c(50, 50),
     opt_s3 = FALSE,
-    product_version = "",
     height_method = "regional",
     wd_method = "regional",
     taxon_method = "wfo",
@@ -83,24 +82,66 @@ app_param_step <- c(
   crown_method = "08_agb_mc",
   crown_custom = "08_agb_mc",
   unmapped_method = "08_agb_mc",
-  rocrate = "11_brm",
-  product_version = "11_brm")
+  product_version = "11_brm",
+  rocrate = "11_brm")
 
 #' Default directories of an acquisition
 #'
-#' @param site_id,acquisition_id,product_version IDs
+#' @param site_id,acquisition_id IDs
+#' @param product_version name of the version of the outputs, `product_version`
+#'     in param.yaml. The default output directory and the directory of the 
+#'     parameters file are named by it
 #'
-#' @return list with `raw_dir`, `out_dir`, the acquisition directory 
-#'     `acq_dir`, and the path of the parameters file `p_file`
+#' @return list with the default `raw_dir` and `out_dir`, the acquisition 
+#'     directory `acq_dir`, and the path of the parameters file `p_file`
 #'
-appDirs <- function(site_id, acquisition_id, product_version) {
+appDirs <- function(site_id, acquisition_id, product_version = "v1") {
+  if (is.null(product_version) || !nzchar(trimws(product_version))) {
+    product_version <- "v1"
+  }
   inv <- file.path("./dat/sites", site_id, "INV", acquisition_id)
   acq_dir <- file.path("./site_config", site_id, acquisition_id)
   list(
-    raw_dir = file.path(inv, "L0"),
+    raw_dir = file.path(inv, "L0", "v1"),
     out_dir = file.path(inv, product_version),
     acq_dir = acq_dir,
     p_file = file.path(acq_dir, product_version, "param.yaml"))
+}
+
+#' Name of the version of the outputs of a parameters file
+#'
+#' As in ./00_param.R: `product_version`, or the name of the output 
+#' directory in a parameters file written before `product_version` was added
+#'
+#' @param p parameters
+#'
+#' @return string, "v1" if the file has neither
+#'
+appOutLabel <- function(p) {
+  if (length(p$product_version) == 1 && nzchar(trimws(as.character(p$product_version)))) {
+    return(trimws(as.character(p$product_version)))
+  }
+  if (length(p$out_dir) == 1 && nzchar(trimws(p$out_dir))) {
+    return(gsub("[^A-Za-z0-9_-]+", "-", basename(trimws(p$out_dir))))
+  }
+  "v1"
+}
+
+#' Path of the cache of name matches of an acquisition
+#'
+#' As in `wfoCacheLoad()` in ./run.R: `wfo_cache.csv` in the directory
+#' containing the raw data directory. A cache in the directory above, where it
+#' was before `raw_version` was retired, is copied
+#'
+#' @param indir raw data directory, `raw_dir`
+#'
+appWfoPath <- function(indir) {
+  f <- file.path(dirname(indir), "wfo_cache.csv")
+  before <- file.path(dirname(dirname(indir)), "wfo_cache.csv")
+  if (!file.exists(f) && file.exists(before) && dir.exists(dirname(f))) {
+    file.copy(before, f)
+  }
+  f
 }
 
 #' Ask for a directory with the folder dialog of the computer
@@ -155,10 +196,10 @@ appDirChoose <- function(caption = "Choose a folder", start = "") {
   sub("(?<=.)/+$", "", out[1], perl = TRUE)
 }
 
-#' Write a directory relative to the repository root, if it is inside it
+#' Write a directory relative to the workspace, if it is inside it
 #'
 #' @param path path of a directory
-#' @param root repository root
+#' @param root workspace
 #'
 #' @return `./<path>` for a directory inside `root`, otherwise the absolute
 #'     path, with forward slashes
@@ -183,6 +224,18 @@ appDirRel <- function(path, root = getwd()) {
 #'
 appIdOk <- function(x) {
   length(x) == 1 && !is.na(x) && grepl("^[A-Za-z0-9-]+$", x)
+}
+
+#' Check the name of a version of the outputs, `product_version`
+#'
+#' As in ./00_param.R: as an ID, and underscores
+#'
+#' @param x value
+#'
+#' @return logical
+#'
+appVersionOk <- function(x) {
+  length(x) == 1 && !is.na(x) && grepl("^[A-Za-z0-9_-]+$", x)
 }
 
 #' Parse named numbers typed as text
@@ -339,20 +392,6 @@ appPairsFormat <- function(x, sep = "\n") {
   paste(names(x), "=", val, collapse = sep)
 }
 
-#' Is a custom model an equation which the app can edit?
-#'
-#' Custom models can also be a model fitted with brms, or an equation with
-#' `draws` or `vcov`, see ./templates/param.yaml. The app doesn't edit 
-#' these, and keeps them as they are in the parameters file which was loaded
-#'
-#' @param x custom model from param.yaml, e.g. `height_custom`
-#'
-#' @return logical
-#'
-appEqSimple <- function(x) {
-  is.null(x) || (is.null(x$model) && is.null(x$draws) && is.null(x$vcov))
-}
-
 #' Variables each custom model can use in its formula, with what they are
 #'
 app_eq_vars <- list(
@@ -385,7 +424,7 @@ appEmailOk <- function(x) {
 #' Used to word messages for the user, see `appUserMsg()`
 app_labels <- c(
   site_id = "Site ID", acquisition_id = "Acquisition ID",
-  product_version = "Product version", raw_version = "Raw data version",
+  product_version = "Output version",
   author_name = "Author name", author_email = "Author email",
   affiliation = "Author affiliation",
   agbd_diam_min_cm = "Minimum diameter for AGB density",
@@ -581,9 +620,8 @@ appEqBuild <- function(v, name,
 #'
 #' @param v named list of the values of the inputs of the app
 #' @param base parameters from a parameters file which was loaded, or NULL.
-#'     Parameters which the app doesn't edit are kept from `base`, e.g. 
-#'     `s3_dir`, `taper_species`, `stem_allometry_custom`, and custom models
-#'     which are not simple equations, see `appEqSimple()`
+#'     Parameters which are not inputs of the app are kept from `base`,
+#'     e.g. `s3_dir`
 #'
 #' @return named list of parameters. Stops with a message if a choice is 
 #'     not valid
@@ -606,12 +644,16 @@ appParamBuild <- function(v, base = NULL) {
   }
 
   # Site
-  for (i in c("site_id", "acquisition_id", "product_version", "raw_version")) {
+  for (i in c("site_id", "acquisition_id")) {
     if (!appIdOk(v[[i]])) {
       stop("`", i, "` must only contain letters, numbers and hyphens, e.g. ",
-        switch(i, site_id = "\"PanamaCanal\"", acquisition_id = "\"2023\"", "\"v1\""))
+        switch(i, site_id = "\"PanamaCanal\"", "\"2023\""))
     }
     p[[i]] <- v[[i]]
+  }
+  p$product_version <- trimws(v$product_version %||% "")
+  if (!appVersionOk(p$product_version)) {
+    stop("`product_version` must only contain letters, numbers, hyphens and underscores, e.g. \"v1\"")
   }
   d <- appDirs(p$site_id, p$acquisition_id, p$product_version)
   p$raw_dir <- if (nzchar(trimws(v$raw_dir %||% ""))) trimws(v$raw_dir) else d$raw_dir
@@ -767,6 +809,7 @@ appParamBuild <- function(v, base = NULL) {
 #' @return named list of input values, as `v` in `appParamBuild()`
 #'
 appParamValues <- function(p) {
+  p$product_version <- appOutLabel(p)
   d <- appParamDefault()
   for (i in names(p)) {
     d[[i]] <- p[[i]]
@@ -788,8 +831,7 @@ appParamValues <- function(p) {
   list(
     site_id = p$site_id, 
     acquisition_id = as.character(p$acquisition_id),
-    product_version = p$product_version, 
-    raw_version = p$raw_version,
+    product_version = p$product_version,
     # Directories are left empty if they are the defaults
     raw_dir = if (identical(p$raw_dir, dirs$raw_dir)) "" else p$raw_dir,
     out_dir = if (identical(p$out_dir, dirs$out_dir)) "" else p$out_dir,
@@ -1050,9 +1092,11 @@ appLogSummary <- function(log) {
   error <- NULL
   if (length(i_err) > 0) {
     # runFn() gives "Error while running '<script>': <message>"
+    # The background R process writes the message a second time, as
+    # "Error : <message>", which is not shown twice
     i <- i_err[1]
     j <- i
-    while (j < length(log) && !grepl("^(Error in|Calls:|Execution halted|In addition:)", log[j + 1])) {
+    while (j < length(log) && !grepl("^(Error in|Error :|Calls:|Execution halted|In addition:)", log[j + 1])) {
       j <- j + 1
     }
     error <- paste(sub("^Error while running '[^']*': ", "", log[i:j]), collapse = "\n")
@@ -1074,8 +1118,8 @@ appLogSummary <- function(log) {
 #' Parameters set on each page of the app
 #'
 app_page_params <- list(
-  site = c("site_id", "acquisition_id", "product_version", "raw_version", 
-    "raw_dir", "out_dir", "rocrate"),
+  site = c("site_id", "acquisition_id", "product_version", "raw_dir", "out_dir", 
+    "rocrate"),
   stems = c("agbd_diam_min_cm", "include_broken", "growth_form_exclude", 
     "missing_diam_method"),
   taxa = c("taxon_method"),
@@ -1128,7 +1172,6 @@ appParamFileCheck <- function(p) {
     out$error <- "The file has no `site_id` or `acquisition_id`, so it is not a parameters file"
     return(out)
   }
-
   # Each check returns NULL, or why the value is not valid
   str1 <- function(x) {
     if (!(length(x) == 1 && !is.list(x) && !is.na(x) && nzchar(trimws(as.character(x))))) {
@@ -1138,6 +1181,11 @@ appParamFileCheck <- function(p) {
   id1 <- function(x) {
     if (!(length(x) == 1 && !is.list(x) && appIdOk(as.character(x)))) {
       "must only contain letters, numbers and hyphens"
+    }
+  }
+  ver1 <- function(x) {
+    if (!(length(x) == 1 && !is.list(x) && appVersionOk(as.character(x)))) {
+      "must only contain letters, numbers, hyphens and underscores"
     }
   }
   lgl1 <- function(x) {
@@ -1185,7 +1233,7 @@ appParamFileCheck <- function(p) {
     }
   }
   check <- c(
-    list(site_id = id1, acquisition_id = id1, product_version = id1, raw_version = id1,
+    list(site_id = id1, acquisition_id = id1, product_version = ver1,
       raw_dir = str1, out_dir = str1, s3_dir = str1, 
       opt_s3 = lgl1, include_broken = lgl1, stem_allometry = lgl1,
       quad_dim = num2(min_open = TRUE), 
@@ -1239,9 +1287,7 @@ appParamFileCheck <- function(p) {
   ro_known <- c("author_name", "author_email", "affiliation", "license")
   for (i in names(p$rocrate)) {
     x <- p$rocrate[[i]]
-    why <- if (i == "author_orcid") {
-      "is not used"
-    } else if (!i %in% ro_known) {
+    why <- if (!i %in% ro_known) {
       "is not a parameter of the pipeline"
     } else if (!is.null(str1(x))) {
       str1(x)
@@ -1296,6 +1342,9 @@ appPageFromFile <- function(p, base) {
   for (i in names(base)) {
     full[[i]] <- base[[i]]
   }
+  # A file written before `product_version` was added is named by its 
+  # output directory
+  full$product_version <- appOutLabel(base)
   # Directories which are not in the file are those of its IDs
   d <- appDirs(full$site_id, as.character(full$acquisition_id), full$product_version)
   for (i in c("raw_dir", "out_dir")) {
@@ -1326,14 +1375,18 @@ appAllomMissing <- function(in_table, builtin = character(0), custom = character
   setdiff(in_table, c("chave2014", builtin, custom))
 }
 
-#' Outputs of earlier runs in the output directory of a software version
+#' Outputs of earlier runs in the output directory
 #'
-#' @param ver_dir directory of all outputs of a software version
+#' Only files in the directories written by the pipeline are counted, as in
+#' `cleanOutputs()` in ./run.R, as the output directory can hold other files
+#'
+#' @param ver_dir directory of all outputs of a product version, `out_dir`
 #'
 #' @return number of files, without the WFO cache, which a run keeps
 #'
 appOutputsExisting <- function(ver_dir) {
-  f <- list.files(ver_dir, recursive = TRUE, all.files = TRUE)
+  d <- file.path(ver_dir, c(app_step_order, "L1", "L2", "L3", "report"))
+  f <- list.files(d[dir.exists(d)], recursive = TRUE, all.files = TRUE)
   sum(!basename(f) %in% c("wfo_cache.csv", "wfo_cache.rds"))
 }
 

@@ -114,7 +114,7 @@ appPreviewStems <- function(stem, plot = NULL, diam_min = 10, include_broken = T
   op <- par(mar = c(4.2, 4.4, 2.6, 1), mgp = c(2.6, 0.7, 0), las = 1, cex.main = 1.05,
     font.main = 1, col.axis = app_pv_col$muted, fg = app_pv_col$muted)
   on.exit(par(op))
-  x <- barplot(m, col = col, border = "white", space = 0, names.arg = rep("", ncol(m)),
+  barplot(m, col = col, border = "white", space = 0, names.arg = rep("", ncol(m)),
     xlab = "Stem diameter (cm)", ylab = "Stem records",
     main = paste0(n[["Used for AGB density"]], " of ", nrow(stem),
       " stem records are used for AGB density"), adj = 0)

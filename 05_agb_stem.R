@@ -2,9 +2,11 @@
 # John L. Godlee (johngodlee@gmail.com)
 # Last updated: 2026-11-27
 
-# Multi-stemmed trees: AGB is estimated for each tree from its equivalent
-# diameter, the diameter of a single stem with the same basal area as all its
-# stems, then shared among its stems in proportion to their basal area. Trees
+# Multi-stemmed trees: if `multi_stem_method` is "equivalent", AGB is 
+# estimated for each tree from its equivalent diameter, the diameter of a 
+# single stem with the same basal area as all its stems, then shared among its
+# stems in proportion to their basal area. If it is "stem" (the value in
+# ./templates/param.yaml), each stem is treated as a single-stemmed tree. Trees
 # are formed from the stems used to estimate AGB density, see `recordFilter()`,
 # `agbdFilter()` and `treeEquiv()` in ./func.R. Other stems, e.g. stems below
 # the minimum diameter threshold of the plot, are treated as single-stemmed

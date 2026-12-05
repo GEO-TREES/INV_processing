@@ -2,6 +2,10 @@
 dat/
 old/
 
+# Site configurations, i.e. format scripts and parameters files of sites, 
+# are kept in the workspace, not in the repository
+/site_config/
+
 # Ignore .ipynb_checkpoints/ directories anywhere in the repo
 **/.ipynb_checkpoints/
 

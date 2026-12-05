@@ -40,6 +40,26 @@ test_that("steps read files which are defined", {
     stepInputs(list(height_method = "field", diam_error = "none"))[["08_agb_mc"]])
 })
 
+test_that("cleanOutputs() only empties the directories written by the pipeline", {
+  d <- tempfile("clean_")
+  for (i in c("01_fmt", "02_taxa", "L1", "report/sub", "L0", "v0-1/01_fmt")) {
+    dir.create(file.path(d, i), recursive = TRUE)
+  }
+  keep <- file.path(d, c("notes.txt", "L0/stem.csv", "v0-1/01_fmt/stem.csv", 
+    "02_taxa/wfo_cache.csv"))
+  gone <- file.path(d, c("01_fmt/stem.csv", "02_taxa/taxa.csv", "L1/a_stem.csv", 
+    "report/sub/fig.png"))
+  for (i in c(keep, gone)) {
+    writeLines("a", i)
+  }
+  suppressMessages(cleanOutputs(d))
+  expect_true(all(file.exists(keep)))
+  expect_false(any(file.exists(gone)))
+  expect_false(dir.exists(file.path(d, "report")))
+  # A directory which does not exist yet is not an error
+  expect_no_error(suppressMessages(cleanOutputs(file.path(d, "none"))))
+})
+
 test_that("runSite() checks its arguments", {
   expect_error(runSite("./no/such/param.yaml"), "not found")
   p <- tempfile(fileext = ".yaml")
@@ -70,12 +90,12 @@ fixtureSite <- function(dir) {
   file.copy(
     file.path(data_dir, paste0(c("stem", "plot", "pt", "hd", "wd", "subplot"), ".csv")),
     file.path(dir, "L0", "v1"))
-  file.copy(file.path(data_dir, "wfo_cache.csv"), dir)
+  file.copy(file.path(data_dir, "wfo_cache.csv"), file.path(dir, "L0"))
   file.copy("./tests/fixture/site_config/Site1/2024/01_fmt.R", acq_dir)
 
   param <- yaml::read_yaml("./tests/fixture/site_config/Site1/2024/v1/param.yaml")
   param$out_dir <- file.path(dir, "out")
-  param$raw_dir <- file.path(dir, "L0")
+  param$raw_dir <- file.path(dir, "L0", "v1")
   p_file <- file.path(acq_dir, "v1", "param.yaml")
   yaml::write_yaml(param, p_file)
   p_file
@@ -111,6 +131,33 @@ test_that("pipeline runs from end to end on the example site", {
   expect_length(list.files(run$L_dir$L2, "_stem\\.csv$"), 1)
   l3_file <- list.files(run$L_dir$L3, "_quad\\.gpkg$", full.names = TRUE)
   expect_length(l3_file, 1)
+
+  # Outputs are in `out_dir` itself, without a directory of the software
+  # version. Files are named by the product version and the software 
+  # version, which is also in the RO-Crate
+  expect_equal(run$ver_dir, run$param$out_dir)
+  expect_equal(basename(l3_file), paste0("Site1_INV_2024_v1_", 
+    gsub("\\.", "-", run$param$software_version), "_L3_quad.gpkg"))
+  crate <- jsonlite::fromJSON(file.path(run$L_dir$L3, "ro-crate-metadata.json"),
+    simplifyVector = FALSE)$`@graph`
+  crate_type <- lapply(crate, function(i) unlist(i$`@type`))
+  software <- crate[[which(vapply(crate_type, function(i) "SoftwareApplication" %in% i, logical(1)))]]
+  expect_equal(software$version, run$param$software_version)
+  root_crate <- crate[[which(vapply(crate, function(i) identical(i$`@id`, "./"), logical(1)))]]
+  expect_equal(root_crate$version, "v1")
+
+  # The datasets are copied to the directories of official uploads, which
+  # have a level for the software version, see ./export.R
+  source("./export.R", local = TRUE)
+  up <- suppressMessages(exportSite(p_file, dest = file.path(dir, "upload")))
+  up_dir <- file.path(dir, "upload", "Site1", "INV", "2024", "v1", 
+    gsub("\\.", "-", run$param$software_version))
+  expect_setequal(list.files(up_dir), c("L1", "L2", "L3"))
+  for (i in c("L1", "L2", "L3")) {
+    expect_setequal(list.files(file.path(up_dir, i)), list.files(run$L_dir[[i]]))
+  }
+  expect_true(any(grepl(file.path(up_dir, "L3", basename(l3_file)), 
+    readLines(file.path(up_dir, "L3", "ro-crate-metadata.json")), fixed = TRUE)))
 
   # L3: 100 quadrats of 50 x 50 m in a 500 x 500 m plot
   l3 <- sf::st_read(l3_file, quiet = TRUE)

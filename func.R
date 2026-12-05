@@ -327,11 +327,6 @@ plotValCheck <- function(x, cols = NULL) {
     stop("NAs in `acquisition_id` are not allowed")
   }
 
-  # All acquisition IDs must be either YYYY, YYYY-MM, YYYY-MM-DD
-  if (any(!grepl("^\\d{4}(-\\d{2}){0,2}$", x$acquisition_id))) {
-    stop("`acquisition_id` must be formatted either YYYY, YYYY-MM, or YYYY-MM-DD")
-  }
-
   # Plot length must be positive
   if (!all(!is.na(x$plot_length_m) & x$plot_length_m > 0)) {
     stop("`plot_length_m` must be positive")
@@ -373,8 +368,10 @@ plotValCheck <- function(x, cols = NULL) {
     warning("Please describe methods in: ", paste(paste0("`", desc_na, "`"), collapse = ", "))
   }
 
-  # Values within ranges defined in spec table
-  rangeCheck(x, cols, "plot")
+  # Values within ranges defined in spec table. A minimum diameter or a
+  # default POM above the range is unusual, but can be right, so it is a
+  # warning
+  rangeCheck(x, cols, "plot", warn_cols = c("meas_diam_min_cm", "meas_pom_default_m"))
 }
 
 #' Check plot geo-location sf object values
@@ -1245,8 +1242,8 @@ agbAllomBuild <- function(expr, parameters, link, units, description) {
       paste(unknown, collapse = ", "))
   }
   if (!"sigma" %in% names(parameters) || anyNA(parameters) ||
-    any(parameters$sigma <= 0)) {
-    stop("AGB allometry needs a residual standard deviation `sigma` > 0, ",
+    any(parameters$sigma < 0)) {
+    stop("AGB allometry needs a residual standard deviation `sigma` >= 0, ",
       "and no missing parameter values")
   }
   if (units == "kg") {

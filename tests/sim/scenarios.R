@@ -787,7 +787,8 @@ runScenario <- function(sc, dir, nsim = 50, quiet = TRUE, p_file = NULL) {
     dir.create(dir, recursive = TRUE)
     sim <- do.call(simSite, sc$sim)
     files <- if (!is.null(sc$files)) sc$files(dir) else list()
-    p_file <- simSiteWrite(sim, dir, sc$param, files)
+    # A scenario without `param` uses the default parameters
+    p_file <- simSiteWrite(sim, dir, if (is.null(sc$param)) list() else sc$param, files)
   }
 
   opt_old <- options(inv.nsim = nsim)
@@ -813,7 +814,7 @@ runScenario <- function(sc, dir, nsim = 50, quiet = TRUE, p_file = NULL) {
   }, error = function(e) conditionMessage(e))
 
   list(sc = sc, sim = sim, p_file = p_file,
-    ver_dir = list.dirs(file.path(dir, "out"), recursive = FALSE)[1],
+    ver_dir = file.path(dir, "out"),
     run = run, error = err, warnings = unique(warn), nsim = nsim,
     secs = as.numeric(difftime(Sys.time(), t0, units = "secs")))
 }
@@ -1039,7 +1040,7 @@ site_variants <- list(
 #'
 #' The acquisition's format script and parameters are copied to `dir`, laid
 #' out as in ./site_config/, with the outputs in `dir`/out/. The raw data are not
-#' copied or changed: `dir`/L0/<raw_version> links to the raw data of the 
+#' copied or changed: `dir`/L0/<version> links to the raw data of the 
 #' site, and the WFO cache of the site is copied, as ./02_taxa.R writes to it.
 #'
 #' @param p_file parameters file of the site, e.g. 
@@ -1054,21 +1055,24 @@ site_variants <- list(
 runSiteVariant <- function(p_file, variant, dir, nsim = 50, quiet = TRUE) {
   p <- yaml::read_yaml(p_file)
   acq_dir <- dirname(dirname(p_file))
-  raw_in <- normalizePath(file.path(p$raw_dir, p$raw_version), mustWork = TRUE)
+  raw_in <- normalizePath(p$raw_dir, mustWork = TRUE)
 
   unlink(dir, recursive = TRUE)
   acq_new <- file.path(dir, "site_config", basename(dirname(acq_dir)), basename(acq_dir))
   dir.create(file.path(acq_new, "v1"), recursive = TRUE)
   dir.create(file.path(dir, "L0"))
-  file.symlink(raw_in, file.path(dir, "L0", p$raw_version))
-  wfo <- file.path(dirname(p$raw_dir), "wfo_cache.csv")
-  if (file.exists(wfo)) {
-    file.copy(wfo, dir)
+  file.symlink(raw_in, file.path(dir, "L0", basename(p$raw_dir)))
+  # The WFO cache is in the directory containing `raw_dir`, or one above
+  # where `raw_version` was used
+  wfo <- file.path(c(dirname(p$raw_dir), dirname(dirname(p$raw_dir))), "wfo_cache.csv")
+  wfo <- wfo[file.exists(wfo)]
+  if (length(wfo) > 0) {
+    file.copy(wfo[1], file.path(dir, "L0"))
   }
   file.copy(list.files(acq_dir, "\\.R$", full.names = TRUE), acq_new)
 
   p$out_dir <- file.path(dir, "out")
-  p$raw_dir <- file.path(dir, "L0")
+  p$raw_dir <- file.path(dir, "L0", basename(p$raw_dir))
   p$opt_s3 <- FALSE
   p <- modifyList(p, variant$param)
   p_new <- file.path(acq_new, "v1", "param.yaml")

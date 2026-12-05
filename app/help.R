@@ -5,11 +5,10 @@
 app_help <- list(
   # Site
   site_id = "The name of the GEO-TREES site, as used in the site_id column of the tables. Used in the names of directories and output files, so letters, numbers and hyphens only.",
+  product_version = "A name for this version of the outputs. Used in the names of output files, the default output directory and the directory of the parameters file. Only letters, numbers, hyphens and underscores are allowed. In the names of output files, underscores are written as hyphens.",
   acquisition_id = "One bundle of tree inventory data matched to an airborne LiDAR acquisition. Normally the year of the census.",
-  product_version = "A label for this set of processing choices, e.g. v1. Processing the same data again with other choices under a new product version keeps the earlier outputs.",
-  raw_version = "A label for this version of the raw tables, e.g. v1.",
-  raw_dir = "The app saves the tables you upload here, so that the run can be repeated from the parameters file alone, without the app. Each raw data version is a sub-directory, e.g. L0/v1. Relative to the repository root, or an absolute path.",
-  out_dir = "Where outputs are written. Each software version is a sub-directory, holding the outputs of every step, the report, and the L1, L2 and L3 datasets.",
+  raw_dir = "The folder of the raw data tables, e.g. ./dat/sites/<SITE>/INV/<ACQUISITION>/L0/v1. The app saves the uploaded tables here, so that the run can be repeated from the parameters file alone, without the app. When the raw data are corrected, use a new folder, e.g. L0/v2, so that earlier outputs can still be reproduced. Relative to the workspace, or an absolute path.",
+  out_dir = "Where outputs are written, e.g. ./dat/sites/<SITE>/INV/<ACQUISITION>/v1. By default it is named as the output version. To process the same data with other choices, give a new output version, e.g. v2, so that the earlier outputs are kept. It holds the outputs of every step, the report, and the L1, L2 and L3 datasets.",
   author_name = "The person who processed the data. Written to the RO-Crate meta-data file which accompanies each output.",
 
   # Stem selection

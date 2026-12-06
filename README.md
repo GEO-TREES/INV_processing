@@ -4,24 +4,19 @@ This repository contains code to clean and process tree inventory data from GEO-
 
 **Start with the [Quick start](#quick-start).**
 
-Each directory in `./site_config/` contains one or more acquisition sub-directories. `./site_config/` holds the format scripts and parameters files for different sites. It is not tracked by git. An example is in `./tests/fixture/site_config/`. Acquisitions are bundles of raw (L0) tree inventory data, which can be used together with a single airborne LiDAR (ALS) data acquisition to produce estimates of above-ground woody biomass density (AGBD) across the focal landscape of a site. 
-
-A tree inventory acquisition may comprise one or more discrete data collection events, e.g. the census of a group of plots within the site during a single field campaign. Acquisitions may include data from some or all plots within a site. Acquisitions should only contain one census per plot. Acquisitions are named according to the census year, i.e. the year of the mid-date of all stem measurements within the acquisition, e.g. `2024`. 
+A tree inventory acquisition may comprise one or more discrete data collection events, e.g. the census of a group of plots within the site during a single field campaign. Acquisitions may include data from some or all plots within a site. Acquisitions should only contain one census per plot. Acquisitions are usually named according to the census year, i.e. the year of the mid-date of all stem measurements within the acquisition, e.g. `2024`. 
 
 Crucially, censuses bundled within an acquisition should generally occur within one year either side of the corresponding ALS acquisition. While this window is somewhat subjective, depending on disturbance events and seasonality, staying within this range minimises temporal mismatches that could compromise AGBD estimates.
 
-Each acquisition directory contains:
+Decisions taken when processing a tree inventory acquisition are held in a `param.yaml` file. An example is in `./tests/fixture/site_config/`.
 
-* `./site_config/<SITE>/<ACQUISITION>/01_fmt.R` - script to perform initial cleaning of raw (L0) data.
-* `./site_config/<SITE>/<ACQUISITION>/<VERSION>/param.yaml` - processing parameters for each set of outputs, in a directory named as its `product_version`, e.g. `v1`, `v2`. See [Reproducibility](#reproducibility).
-
-`01_fmt.R` produces three files:
+Three tables are required for every acquisition:
 
 * `stem.csv` - Stem measurement table, where each row is a measurement of a stem within a single census within a plot.
 * `plot.csv` - Plot metadata table, where each row is a plot. 
 * `plot_pt.csv` - Points locating the corners of plots, with additional columns describing the stem map coordinate system.
 
-and optionally:
+Other optional tables can be provided:
 
 * `taxon.csv` - Additional taxonomic information for each taxonomic name. Where a name has no matched family, e.g. stems identified only to family, `taxon_family` is used as its family, so that wood density is estimated at family level rather than from the plot mean.
 * `height.csv` - Stem diameter and height measurements, used to fit a local height-diameter model.
@@ -29,11 +24,13 @@ and optionally:
 * `stem_dup.csv` - Repeat diameter measurements of stems in `stem.csv`, matched to their original measurement by `plot_id` and `stem_id`, used to estimate diameter measurement error if `diam_error` is `"field"` in `param.yaml`. Repeat measurements should be made independently of the original measurements, at the same POM, soon after the original measurements, and cover the range of stem sizes, e.g. a random sample of stems across the site rather than all stems in one quadrat. Both measurements are assumed to have the same error. Several hundred pairs are needed to estimate the proportion of large errors.
 * `subplot.csv` - Bounds of field subplots in the relative coordinate system of each plot, one row per subplot, matched to stems by `plot_id` and `subplot_id`. Used to place stems without coordinates within their field subplot during AGB error propagation, see [Missing measurements](#missing-measurements).
 
-See `./templates/*` for guidance on which columns should be included in these files, and the valid values in each column. `colCheck()` and `valCheck()` in `./func.R` check these files against the templates.
+See `./templates/*` for guidance on which columns should be included in these files, and the valid values in each column.
 
-Raw data and processed outputs are stored in `./dat/`, which is not tracked by git. Raw data for each acquisition are in the directory given by `raw_dir` in `param.yaml`, e.g. `./dat/sites/<SITE>/INV/<ACQUISITION>/L0/v1/`. When raw data are corrected, e.g. using the files in `report/`, put them in a new directory, e.g. `L0/v2/`, and update `raw_dir`, so that previous outputs can still be reproduced. Each set of outputs is named by `product_version` in `param.yaml`, e.g. `v1`, which labels the output files. Outputs are written to the directory given by `out_dir` itself, e.g. `./dat/sites/<SITE>/INV/<ACQUISITION>/v1/`, which is normally named as the `product_version`, but this is not required. The version of the code is not in the path of outputs, see [Reproducibility](#reproducibility). To copy the L1, L2 and L3 datasets to the directories of official GEO-TREES uploads, which do have a level for the version of the code, see [Exporting for upload](#exporting-for-upload). Taxonomic name matching choices for each acquisition are stored with the raw data, in the directory containing `raw_dir`, e.g. `./dat/sites/<SITE>/INV/<ACQUISITION>/L0/wfo_cache.csv`, see [Taxonomic name matching](#taxonomic-name-matching).
+The raw data tables outlined above should be held in a folder defined by the `raw_dir` option in the `param.yaml` file. The `product_version` option provides a name for the specific run of the code which produces a given set of outputs. Outputs are written to the directory given by `out_dir`. 
 
-In the root directory there are additional scripts which process data from any site:
+To copy L1, L2 and L3 datasets for official GEO-TREES uploads, see [Exporting for upload](#exporting-for-upload).
+
+The root directory contains numbered scripts to process data in the GEO-TREES format:
 
 * `./02_taxa.R` - correct taxonomic information
 * `./03_wd.R` - estimate wood density for each stem measurement, from the Global Wood Density Database v2 (`wd_method: "regional"`), local measurements in `wd.csv` with the Global Wood Density Database v2 for other taxa (`"field"`), or local measurements only (`"local"`)
@@ -47,19 +44,18 @@ In the root directory there are additional scripts which process data from any s
 * `./11_brm.R` - Create L1, L2 and L3 datasets
 * `./12_report.R` - summarise outputs and processing choices for site reports
 
-* `./run.R` - functions to run the steps: `runSite()` for a single product version of an acquisition, and `runSiteAll()` for many. Also run from the command line, see [Running the pipeline](#running-the-pipeline)
+* `./run.R` - functions to run the steps: `runSite()` for a single product version of an acquisition, and `runSiteAll()` for many. Can also be run from the command line, see [Running the pipeline](#running-the-pipeline)
 * `./00_param.R` - read and check `param.yaml`, run by `runSite()` before the steps
-* `./export.R` - copy the L1, L2 and L3 datasets of a run to the directories of official GEO-TREES uploads, see [Exporting for upload](#exporting-for-upload)
+* `./export.R` - copy the L1, L2 and L3 datasets of a run for official GEO-TREES uploads, see [Exporting for upload](#exporting-for-upload)
 * `./zz_renv.R` - prepare reproducible R environment
-
 * `./func.R` - frequently used functions
 
 Other directories:
 
-* `./app/` - Shiny app which guides a user through the workflow, see [Shiny app](#shiny-app)
+* `./app/` - Shiny app to guide a user interactively through the workflow, see [Shiny app](#shiny-app)
 * `./templates/` - column definitions and templates for L0 data files and `param.yaml`
-* `./network_conv/` - template scripts to convert data exported from ForestGEO, ForestPlots, and SEOSAW into L0 data files. To use one for a new site, copy it to `./site_config/<SITE>/<ACQUISITION>/01_fmt.R` and check every line marked `TODO`
-* `./tests/` - tests for functions in `./func.R` and `./run.R`, including runs of the whole pipeline on example data and on simulated sites, see [Tests](#tests)
+* `./network_conv/` - template scripts to convert data exported from ForestGEO, ForestPlots, and SEOSAW into L0 data files.
+* `./tests/` - tests for functions and runs of the whole pipeline on example data and simulated sites, see [Tests](#tests)
 * `./vignettes/` - documentation, see [Documentation](#documentation)
 
 Key outputs from each site include:
@@ -96,7 +92,7 @@ This section gets one tree inventory acquisition from field tables to GEO-TREES 
 
 ### 2. Get the code
 
-Download the latest release from <https://github.com/GEO-TREES/PDA_processing/releases> and unzip it, or clone it with git. This folder is the **repository root**.
+Download the latest release from <https://github.com/GEO-TREES/INV_processing/releases> and unzip it, or clone it with git. This folder is the **repository root**.
 
 ### 3. Install the R packages
 
@@ -113,7 +109,7 @@ remotes::install_github("umr-amap/BIOMASS@BIOMASS_for_GEOTREES")
 
 Save each table as a `.csv` file with the columns in `templates/`:
 
-| Table | Template | Needed? |
+| Table | Template | Required? |
 | --- | --- | --- |
 | Stem measurements | `templates/stem_cols.csv` | Yes |
 | Plots | `templates/plot_cols.csv` | Yes |
@@ -153,18 +149,7 @@ Then work through the pages in order:
 These paths are in the [workspace](#workspace), the folder in the Workspace box at the top of the first page, by default the repository root. To repeat the run later without the app, see [Running the pipeline](#running-the-pipeline):
 `Rscript run.R site_config/<SITE>/<ACQUISITION>/<VERSION>/param.yaml --clean`
 
-### 7. If something goes wrong
-
-| Problem | What to do |
-| --- | --- |
-| "Run the app from the root of the INV_processing repository" | Start R in the repository root, or `setwd()` there first |
-| "The app needs packages which are not installed" | Install the packages it lists, see step 3 |
-| World Flora Online is red on the Taxonomy page | Choose "Reuse earlier matches only", or try again later |
-| Local height model fails to compile | Install the C++ toolchain, see step 1, or choose a published model |
-| Height model "did not converge" | Choose another form of model, e.g. Log-quadratic (log2) |
-| A table is refused on upload | Read the message: it names the column and the rows to fix |
-
-Questions and bugs: <https://github.com/GEO-TREES/PDA_processing/issues>
+Questions and bugs: <https://github.com/GEO-TREES/INV_processing/issues>
 
 ## Running the pipeline
 

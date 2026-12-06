@@ -31,7 +31,7 @@ and optionally:
 
 See `./templates/*` for guidance on which columns should be included in these files, and the valid values in each column. `colCheck()` and `valCheck()` in `./func.R` check these files against the templates.
 
-Raw data and processed outputs are stored in `./dat/`, which is not tracked by git. Raw data for each acquisition are in the directory given by `raw_dir` in `param.yaml`, e.g. `./dat/sites/<SITE>/INV/<ACQUISITION>/L0/v1/`. When raw data are corrected, e.g. using the files in `report/`, put them in a new directory, e.g. `L0/v2/`, and update `raw_dir`, so that previous outputs can still be reproduced. Each set of outputs is named by `product_version` in `param.yaml`, e.g. `v1`, which labels the output files. Outputs are written to the directory given by `out_dir` itself, e.g. `./dat/sites/<SITE>/INV/<ACQUISITION>/v1/`, which is normally named as the `product_version`, but this is not required. The version of the code is not in the path of outputs, see [Reproducibility](#reproducibility). To copy the L1, L2 and L3 datasets to the directories of official GEO-TREES uploads, which do have a level for the version of the code, see [Exporting for upload](#exporting-for-upload). Taxonomic name matching choices for each acquisition are stored with the raw data, in the directory containing `raw_dir`, e.g. `./dat/sites/<SITE>/INV/<ACQUISITION>/L0/wfo_cache.csv`, see [Taxonomic name matching](#taxonomic-name-matching).
+Raw data and processed outputs are stored in `./dat/`, which is not tracked by git. Raw data for each acquisition are in the directory given by `raw_dir` in `param.yaml`, e.g. `./dat/sites/<SITE>/INV/<ACQUISITION>/L0/v1/`. When raw data are corrected, e.g. using the files in `report/`, put them in a new directory, e.g. `L0/v2/`, and update `raw_dir`, so that previous outputs can still be reproduced. Each set of outputs is named by `product_version` in `param.yaml`, e.g. `v1`, which labels the output files. Outputs are written to the directory given by `out_dir` itself, e.g. `./dat/sites/<SITE>/INV/<ACQUISITION>/v1/`, which is normally named as the `product_version`, but this is not required. The version of the code is not in the path of outputs, see [Reproducibility](#reproducibility). To copy the L1, L2 and L3 datasets to the directories of official GEO-TREES uploads, which do have a level for the version of the code, see [Exporting for upload](#exporting-for-upload). Taxonomic name matching choices are stored with the outputs, in `02_taxa/wfo_cache.csv` in `out_dir`, see [Taxonomic name matching](#taxonomic-name-matching).
 
 In the root directory there are additional scripts which process data from any site:
 
@@ -49,7 +49,7 @@ In the root directory there are additional scripts which process data from any s
 
 * `./run.R` - functions to run the steps: `runSite()` for a single product version of an acquisition, and `runSiteAll()` for many. Also run from the command line, see [Running the pipeline](#running-the-pipeline)
 * `./00_param.R` - read and check `param.yaml`, run by `runSite()` before the steps
-* `./export.R` - copy the L1, L2 and L3 datasets of a run to the directories of official GEO-TREES uploads, see [Exporting for upload](#exporting-for-upload)
+* `./zz_export.R` - copy the L1, L2 and L3 datasets of a run to the directories of official GEO-TREES uploads, see [Exporting for upload](#exporting-for-upload)
 * `./zz_renv.R` - prepare reproducible R environment
 
 * `./func.R` - frequently used functions
@@ -238,14 +238,14 @@ A run writes its datasets to `<out_dir>/L1/`, `<out_dir>/L2/` and `<out_dir>/L3/
 <SITE>/INV/<ACQUISITION>/<PRODUCT VERSION>/<SOFTWARE VERSION>/<LEVEL>/
 ```
 
-e.g. `PanamaCanal/INV/2023/v1/v0-1/L3/`. `./export.R` copies the datasets of a run to these directories, by default in `./dat/upload/`. Nothing is uploaded, and the outputs of the run are not changed:
+e.g. `PanamaCanal/INV/2023/v1/v0-1/L3/`. `./zz_export.R` copies the datasets of a run to these directories, by default in `./dat/upload/`. Nothing is uploaded, and the outputs of the run are not changed:
 
 ```bash
-Rscript export.R ./site_config/PanamaCanal/2023/v1/param.yaml
-Rscript export.R ./site_config/PanamaCanal/2023/v1/param.yaml --dest=~/geo-trees-upload --overwrite
+Rscript zz_export.R ./site_config/PanamaCanal/2023/v1/param.yaml
+Rscript zz_export.R ./site_config/PanamaCanal/2023/v1/param.yaml --dest=~/geo-trees-upload --overwrite
 ```
 
-Or in R, `source("./export.R")` and `exportSite("./site_config/PanamaCanal/2023/v1/param.yaml")`. `--workspace` is as for `run.R`. The product version is `product_version` in `param.yaml`. The software version is read from the RO-Crate file of each dataset, so it is the version of the code which made the dataset, not the version of the code now. Only the RO-Crate file, `param.yaml` and the data files listed in the RO-Crate file are copied, so files left by a run with another version of the code are not. In the copy of the RO-Crate file, the paths of the data files are those of the copies. Files already in the upload directories of a run stop the export, unless `--overwrite` is given, which deletes and replaces them. The script does not use the other scripts of the repository, and needs the packages `yaml` and `jsonlite`.
+Or in R, `source("./zz_export.R")` and `exportSite("./site_config/PanamaCanal/2023/v1/param.yaml")`. `--workspace` is as for `run.R`. The product version is `product_version` in `param.yaml`. The software version is read from the RO-Crate file of each dataset, so it is the version of the code which made the dataset, not the version of the code now. Only the RO-Crate file, `param.yaml` and the data files listed in the RO-Crate file are copied, so files left by a run with another version of the code are not. In the copy of the RO-Crate file, the paths of the data files are those of the copies. Files already in the upload directories of a run stop the export, unless `--overwrite` is given, which deletes and replaces them. The script does not use the other scripts of the repository, and needs the packages `yaml` and `jsonlite`.
 
 ## Shiny app
 
@@ -341,7 +341,7 @@ The uncertainty in the parameters matters most where there are few height measur
 
 ## Taxonomic name matching
 
-`./02_taxa.R` matches taxonomic names to the [World Flora Online](https://www.worldfloraonline.org/) using `BIOMASS::correctTaxo()`. In an interactive R session, you are prompted to choose the correct name where a name has multiple possible matches. Choices are saved to `wfo_cache.csv`, a table with one row per submitted name, in the directory containing `raw_dir`, as you go, so they are kept if matching is interrupted, and are reused in later runs and by other product versions. A copy is written to the outputs of `./02_taxa.R`.
+`./02_taxa.R` matches taxonomic names to the [World Flora Online](https://www.worldfloraonline.org/) using `BIOMASS::correctTaxo()`. In an interactive R session, you are prompted to choose the correct name where a name has multiple possible matches. Choices are saved to `wfo_cache.csv`, a table with one row per submitted name, in the outputs of `./02_taxa.R`, i.e. `02_taxa/wfo_cache.csv` in `out_dir`, as you go, so they are kept if matching is interrupted, and are reused in later runs, including with `--clean`. Nothing is written with the raw data. An output directory which has no `wfo_cache.csv` yet starts from one supplied with the raw data, if there is one, in `raw_dir`, else in the directory containing `raw_dir`, where it was kept before: to reuse the choices of another product version, copy its `wfo_cache.csv` there.
 
 When processing in batch mode, with `runSiteAll()`, `runSite(batch = TRUE)` or from the command line, ambiguous names are left unmatched and are not saved to the cache. To match them, run `runSite()` for that site in an interactive R session.
 
@@ -371,7 +371,7 @@ testthat::test_dir("./tests")
 
 `./tests/test_param.R` checks that `./00_param.R` accepts every valid value of each parameter in `param.yaml`, and rejects invalid values with a message naming the parameter.
 
-`./tests/test_export.R` checks that `./export.R` copies the datasets of a run to the directories of official uploads.
+`./tests/test_export.R` checks that `./zz_export.R` copies the datasets of a run to the directories of official uploads.
 
 `./tests/test_app.R` checks the functions of the Shiny app which build and check `param.yaml` and format uploaded tables, and that an acquisition set up as the app does runs with `runSite()`. The app itself is not started.
 

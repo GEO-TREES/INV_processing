@@ -9,3 +9,6 @@
 
 # Un-ignore (include) the Shiny app, so that its packages are in renv.lock
 !/app/
+
+# Un-ignore (include) the tests, so that testthat is in renv.lock
+!/tests/

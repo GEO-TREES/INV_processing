@@ -1,12 +1,12 @@
 # Matching of taxonomic names by hand in the Shiny app
 # The functions don't need shiny, so that they can be tested, see ../tests/test_app.R
 
-# ../02_taxa.R matches names to World Flora Online (WFO) with
+# ../01_taxa.R matches names to World Flora Online (WFO) with
 # BIOMASS::correctTaxo(). Run from the app, names with several possible
 # matches are left unmatched. These functions find the candidates of such a
 # name, and save the choice of the user in the WFO cache of the acquisition,
 # `wfo_cache.csv`, as BIOMASS::correctTaxo() does in an interactive session
-# (method "MANUAL"), so that the next run of ../02_taxa.R uses it.
+# (method "MANUAL"), so that the next run of ../01_taxa.R uses it.
 #
 # Queries to WFO use the same calls as BIOMASS::correctTaxo(). For tests, and
 # to try the app without an internet connection, `options(inv.wfo_mock = )`
@@ -33,7 +33,7 @@ appTaxaKey <- function(x) {
   x
 }
 
-#' Names which were not matched in a run of ../02_taxa.R
+#' Names which were not matched in a run of ../01_taxa.R
 #'
 #' @param ver_dir directory of the outputs of the run
 #'

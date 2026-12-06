@@ -5,7 +5,7 @@
 # Select stems used to estimate AGB, see `recordFilter()` in ./func.R.
 # Stems without coordinates are kept. If `unmapped_method` is "random", they
 # are assigned to quadrats at random during AGB error propagation in 
-# ./08_agb_mc.R. If `missing_diam_method` is
+# ./07_agb_mc.R. If `missing_diam_method` is
 # "impute", stems without a diameter are kept, and their diameters are 
 # imputed during AGB error propagation. Dead stems and fallen stems with a 
 # diameter are kept, and have AGB estimates
@@ -78,4 +78,4 @@ p_diam <- ggplot(filter(stem, as.character(record_id) %in% record_agbd, !is.na(d
     x = "Diameter (cm)", 
     y = "Stems") +
   themeFig()
-saveFig(p_diam, file.path(report_dir, "06_diam_hist.png"), width = 8, height = 5)
+saveFig(p_diam, file.path(report_dir, "05_diam_hist.png"), width = 8, height = 5)

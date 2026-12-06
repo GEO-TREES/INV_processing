@@ -7,7 +7,7 @@
 # aggregated to quadrats with BIOMASS::subplot_summary().
 #
 # Multi-stemmed trees are simulated from their equivalent diameter, see
-# ./05_agb_stem.R.
+# ./04_agb_stem.R.
 #
 # AGBmonteCarlo() is run on groups of whole plots or quadrats, rather than on
 # each quadrat separately, so that:
@@ -36,10 +36,10 @@
 # "field", a diameter measurement error model is estimated from repeat
 # diameter measurements in `stem_dup.csv` with BIOMASS::fitDiamError().
 #
-# Allometry matches that used in ./05_agb_stem.R:
+# Allometry matches that used in ./04_agb_stem.R:
 #   "regional" - Chave et al. (2014) Eq. 7, using bioclimatic variables at plot centre
 #   "field" - Chave et al. (2014) Eq. 4, using local height-diameter model, a
-#     Bayesian model, see ./04_height.R. Each simulation uses one posterior
+#     Bayesian model, see ./03_height.R. Each simulation uses one posterior
 #     draw of the parameters of the model, for all trees, so the uncertainty
 #     in its parameters is propagated, as well as its residual error
 #   "custom" - Chave et al. (2014) Eq. 4, using the height-diameter model in
@@ -54,7 +54,7 @@
 # `agbCustom()` and `agbAllomBrms()` in ./func.R
 #
 # Diameters are corrected for taper if `taper_method` is set, see
-# ./04_height.R
+# ./03_height.R
 #
 # If `crown_method` is "custom", quadrat AGB density is also estimated with
 # the AGB of each tree spread over its crown, from the crown area allometry
@@ -93,23 +93,23 @@ if (any(is.na(stem_fil$meanWD) | is.na(stem_fil$sdWD))) {
 
 # Multi-stemmed trees: AGB is simulated for each tree from its equivalent
 # diameter, then shared among its stems in proportion to their basal area, as
-# in ./05_agb_stem.R
+# in ./04_agb_stem.R
 tree_include <- if (param$multi_stem_method == "equivalent") record_agbd else character(0)
 stem_fil <- left_join(stem_fil, treeEquiv(stem_fil, tree_include),
   by = "record_id")
 
 # Stems of a tree share the quadrat of the tree, from the centroid of its
-# stems, see ./07_quad.R. Stems without coordinates in trees with other stems
+# stems, see ./06_quad.R. Stems without coordinates in trees with other stems
 # that have coordinates are assigned to the quadrat of the tree. Trees where
 # no stems have coordinates are assigned to quadrats at random below
 stem_fil <- stem_fil %>%
   group_by(tree_key) %>%
   mutate(
     # Stems with coordinates, including stems given the mean coordinates of
-    # the other stems of their tree in ./07_quad.R
+    # the other stems of their tree in ./06_quad.R
     tree_mapped = any(record_id %in% stem_pt$record_id),
     quadrat_id = first(na.omit(quadrat_id)),
-    # In a strip of the plot left out of the quadrat grid, see ./07_quad.R
+    # In a strip of the plot left out of the quadrat grid, see ./06_quad.R
     grid_excl = any(grid_excl %in% TRUE)) %>%
   ungroup()
 
@@ -262,7 +262,7 @@ if (identical(param$diam_error, "none")) {
         x = "Mean diameter (cm)",
         y = "Difference between measurements (cm)") +
       themeFig()
-    saveFig(p_dup, file.path(report_dir, "08_diam_error.png"), width = 8, height = 6)
+    saveFig(p_dup, file.path(report_dir, "07_diam_error.png"), width = 8, height = 6)
   }
 } else {
   diam_error <- param$diam_error
@@ -509,7 +509,7 @@ if (nrow(tree_un) > 0) {
 # Summarise trees without coordinates in each field subplot from the subplot
 # table, as AGB per hectare of the subplot, to compare with quadrat AGB
 # density
-unlink(file.path(report_dir, "08_subplot_unmapped_map.png"))
+unlink(file.path(report_dir, "07_subplot_unmapped_map.png"))
 tree_un_sub <- filter(tree_un, location == "field subplot, from subplot table")
 if (!is.null(subplot) && nrow(tree_un_sub) > 0) {
   sub_un <- subplot %>%
@@ -568,7 +568,7 @@ if (!is.null(subplot) && nrow(tree_un_sub) > 0) {
       y = "Y (m)") +
     themeMap() +
     theme(aspect.ratio = 1)
-  saveFig(p_sub_un, file.path(report_dir, "08_subplot_unmapped_map.png"),
+  saveFig(p_sub_un, file.path(report_dir, "07_subplot_unmapped_map.png"),
     n_panel = n_plot_un)
 }
 
@@ -648,7 +648,7 @@ if (param$crown_method != "none") {
 
   # Stems without coordinates in trees where other stems have coordinates
   # are given the mean coordinates of the other stems of the tree, as in
-  # ./07_quad.R, where trees are assigned to quadrats
+  # ./06_quad.R, where trees are assigned to quadrats
   xy_fill <- stem %>%
     mutate(tree_grp = ifelse(is.na(tree_id) | tree_id == "",
       paste0("record::", record_id), paste(plot_id, tree_id, sep = "::"))) %>%
@@ -674,7 +674,7 @@ if (param$crown_method != "none") {
       return(NULL)
     }
 
-    # One row per tree, at the centroid of its stems, as in ./07_quad.R, with
+    # One row per tree, at the centroid of its stems, as in ./06_quad.R, with
     # the equivalent diameter of the measured diameters of its stems
     s <- stem_fil[rows, ]
     s$x_rel_m <- xy_fill$x_rel_m[xy_i[rows]]
@@ -778,17 +778,17 @@ if (param$crown_method != "none") {
 }
 
 # Error of the GNSS coordinates of plot corners, see `corner_error` in
-# param.yaml and ./07_quad.R. The AGB of each quadrat in each simulation is
+# param.yaml and ./06_quad.R. The AGB of each quadrat in each simulation is
 # divided by the area of the quadrat in that simulation, in place of its
 # area from the fitted corners
 if (!identical(param$corner_error, "none") && 
-  file.exists(file.path(ver_dir, "07_quad", "quad_area_simu.rds"))) {
+  file.exists(file.path(ver_dir, "06_quad", "quad_area_simu.rds"))) {
   quad_area_simu <- readRDS(file.path(ver_dir, 
-    "07_quad", "quad_area_simu.rds"))
+    "06_quad", "quad_area_simu.rds"))
   stopifnot(all(quad_agb_simu$quadrat_id %in% rownames(quad_area_simu)))
   if (max(quad_agb_simu$sim) > ncol(quad_area_simu)) {
-    stop("./07_quad.R was run with ", ncol(quad_area_simu), " simulations of quadrat ",
-      "area, and this step with ", nsim, ". Run ./07_quad.R again, with the same ",
+    stop("./06_quad.R was run with ", ncol(quad_area_simu), " simulations of quadrat ",
+      "area, and this step with ", nsim, ". Run ./06_quad.R again, with the same ",
       "`options(inv.nsim = )`", call. = FALSE)
   }
   quad_agb_simu$area_ha_sim <- quad_area_simu[cbind(
@@ -825,7 +825,7 @@ write.csv(quad_agb, file.path(outdir, "quad_agb.csv"), row.names = FALSE)
 
 # Figure of the difference in quadrat AGB density between crown and stem
 # allocation, simulated means
-unlink(file.path(report_dir, "08_quad_agbd_crown_diff_map.png"))
+unlink(file.path(report_dir, "07_quad_agbd_crown_diff_map.png"))
 if (param$crown_method != "none") {
   crown_fig <- quad_rel %>%
     group_by(plot_id, quadrat_id) %>%
@@ -859,14 +859,14 @@ if (param$crown_method != "none") {
       y = "Y (m)") +
     themeMap() +
     theme(aspect.ratio = 1)
-  saveFig(p_crown, file.path(report_dir, "08_quad_agbd_crown_diff_map.png"),
+  saveFig(p_crown, file.path(report_dir, "07_quad_agbd_crown_diff_map.png"),
     n_panel = n_plot_crown)
 }
 
 # Figure of tree crowns in each plot, as circles with the median crown area
 # from the crown area allometry, filled by the simulated mean AGB of the tree.
 # Larger crowns are drawn first, so smaller crowns stay visible
-unlink(file.path(report_dir, "08_crown_map.png"))
+unlink(file.path(report_dir, "07_crown_map.png"))
 if (param$crown_method != "none") {
   crown_tree <- bind_rows(lapply(crown_list, `[[`, "tree")) %>%
     filter(agb_Mg > 0) %>%
@@ -914,14 +914,14 @@ if (param$crown_method != "none") {
         y = "Y (m)") +
       themeMap() +
       theme(aspect.ratio = 1)
-    saveFig(p_crown_map, file.path(report_dir, "08_crown_map.png"),
+    saveFig(p_crown_map, file.path(report_dir, "07_crown_map.png"),
       n_panel = n_plot_crown)
   }
 }
 
 # Summarise plot-level AGB density and its uncertainty, from the area-weighted
 # mean of quadrat AGB density in each simulation. This is compared to the sum
-# of stem AGB from ./05_agb_stem.R over the same area. The two should be 
+# of stem AGB from ./04_agb_stem.R over the same area. The two should be 
 # similar. Differences arise from stems excluded from quadrats, and because
 # measurement errors are not symmetric on the AGB scale
 quad_area_join <- quad_area %>%
@@ -1004,5 +1004,5 @@ p_plot_agb <- ggplot(plot_agb_fig, aes(y = plot_id)) +
     x = "AGBD (Mg/ha)",
     y = "Plot") +
   themeFig()
-saveFig(p_plot_agb, file.path(report_dir, "08_plot_agbd.png"), width = 8,
+saveFig(p_plot_agb, file.path(report_dir, "07_plot_agbd.png"), width = 8,
   height = min(max(2.6 + 0.35 * nrow(plot_agb_fig), 4), 24))

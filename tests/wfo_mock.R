@@ -17,7 +17,8 @@
 # ID instead: any ID of the right form, e.g. wfo-0000000001, gives the name
 # "Mockus exemplaris".
 #
-# Choices are saved in the WFO cache of the acquisition, `wfo_cache.csv`,
+# Choices are saved in the WFO cache of the run, `01_taxa/wfo_cache.csv` in
+# the output directory,
 # like real ones, with the author "Mock" and the family "Mockaceae". Remove
 # them with "undo" in the app, or delete their rows from the file, before
 # the data are processed for real.

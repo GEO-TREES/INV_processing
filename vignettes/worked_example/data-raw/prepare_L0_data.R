@@ -38,12 +38,12 @@ height_col_class <- setNames(height_cols$class, height_cols$column_name)
 wd_col_class <- setNames(wd_cols$class, wd_cols$column_name)
 
 # Import raw data 
-stem <- read.csv(file.path(indir, "01_fmt/stem.csv"), colClasses = stem_col_class)
-plot <- read.csv(file.path(indir, "01_fmt/plot.csv"), colClasses = plot_col_class)
-pt <- read.csv(file.path(indir, "01_fmt/plot_pt.csv"), colClasses = pt_col_class)
-wd <- read.csv(file.path(indir, "03_wd/stem_wd.csv"))
-hd <- read.csv(file.path(indir, "04_height/stem_height.csv"))
-taxa <- read.csv(file.path(indir, "02_taxa/stem_taxa.csv"))
+stem <- read.csv(file.path(indir, "fmt/stem.csv"), colClasses = stem_col_class)
+plot <- read.csv(file.path(indir, "fmt/plot.csv"), colClasses = plot_col_class)
+pt <- read.csv(file.path(indir, "fmt/plot_pt.csv"), colClasses = pt_col_class)
+wd <- read.csv(file.path(indir, "02_wd/stem_wd.csv"))
+hd <- read.csv(file.path(indir, "03_height/stem_height.csv"))
+taxa <- read.csv(file.path(indir, "01_taxa/stem_taxa.csv"))
 param <- read_yaml(paramfile)
 
 # Anonymyise stem data
@@ -198,7 +198,7 @@ write_yaml(param_anon, "./data/param.yaml")
 
 # Copy WFO cache
 file.copy(
-  from = file.path(indir, "02_taxa/wfo_cache.csv"),
+  from = file.path(indir, "01_taxa/wfo_cache.csv"),
   to = "./data/wfo_cache.csv",
   overwrite = TRUE)
 

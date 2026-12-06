@@ -1,5 +1,5 @@
 # Tests for names resolved in the optional taxon table, see `taxonResolve()` 
-# in ./func.R and ./02_taxa.R
+# in ./func.R and ./01_taxa.R
 # Run from the repository root: testthat::test_file("./tests/test_taxon.R")
 
 library(testthat)

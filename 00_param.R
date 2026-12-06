@@ -10,7 +10,7 @@
 # Load YAML file with parameters for one product version of an acquisition
 p <- yaml::read_yaml(p_file)
 
-# Acquisition directory, ./site_config/<SITE>/<ACQUISITION>/, containing 01_fmt.R
+# Acquisition directory, ./site_config/<SITE>/<ACQUISITION>/, containing fmt.R
 acq_dir <- dirname(dirname(p_file))
 
 # Load YAML file with software version
@@ -56,13 +56,13 @@ param_name_vec <- c(
 # file names its underscores are hyphens, as underscores separate the parts
 # of a file name
 # `quad_origin` is the alignment of the quadrat grid in each plot, see
-# ./07_quad.R: "centre" (default), "corner", or an offset [x, y] in metres
+# ./06_quad.R: "centre" (default), "corner", or an offset [x, y] in metres
 # from the origin corner of each plot
 # `taxon_method` is what is done with names resolved in the optional taxon 
-# table, see ./02_taxa.R: "wfo" (default), they are matched to World Flora
+# table, see ./01_taxa.R: "wfo" (default), they are matched to World Flora
 # Online, or "table", they are used as they are in the table
 # `missing_diam_method` is how live stems without a diameter measurement are
-# treated, see ./06_record_fil.R and ./08_agb_mc.R: "exclude" (default) or 
+# treated, see ./05_record_fil.R and ./07_agb_mc.R: "exclude" (default) or 
 # "impute"
 # `taper_method` is the correction of diameters measured away from 1.3 m to
 # their equivalent at 1.3 m, see `taperB()` in ./func.R: "none" (default),
@@ -76,7 +76,7 @@ param_name_vec <- c(
 # in the stem table, see `agb_allometries` in ./func.R: false (default) or
 # true
 # `corner_error` is the error of the GNSS coordinates of plot corners, which
-# is propagated to quadrat area, see ./07_quad.R: "none" (default), 
+# is propagated to quadrat area, see ./06_quad.R: "none" (default), 
 # "residual", estimated from the fit of the plot polygons, "rms", estimated
 # for each plot from the RMS errors reported by the GNSS receiver, or a 
 # standard deviation in m
@@ -91,7 +91,7 @@ param_name_vec <- c(
 # `height_custom` is the height-diameter model used if `height_method` is
 # "custom", see `heightCustom()` in ./func.R
 # `crown_method` is whether quadrat AGB density is also estimated with tree
-# AGB spread over crowns, see ./08_agb_mc.R: "none" (default) or "custom"
+# AGB spread over crowns, see ./07_agb_mc.R: "none" (default) or "custom"
 # `crown_custom` is the crown area allometry used if `crown_method` is
 # "custom", an equation or a model fitted with brms, see `crownCustom()` in
 # ./func.R
@@ -385,8 +385,8 @@ software_version_sanit <- gsub("\\.", "-", param$software_version)
 
 # Directory for all outputs of this product version. The software version is
 # not in the path. It is in the names of the L1, L2 and L3 files, in their
-# RO-Crate metadata, written by ./11_brm.R, and in the site summary written 
-# by ./12_report.R. ./export.R copies the L1, L2 and L3 datasets to the 
+# RO-Crate metadata, written by ./10_brm.R, and in the site summary written 
+# by ./11_report.R. ./zz_export.R copies the L1, L2 and L3 datasets to the 
 # directories of official GEO-TREES uploads, which have a level for the 
 # software version
 ver_dir <- param$out_dir
@@ -396,12 +396,12 @@ ver_dir <- param$out_dir
 out_label <- gsub("_", "-", param$product_version)
 
 # Directory for site reports, with tables and figures written by
-# ./12_report.R, and files written by other steps to check raw data and the
+# ./11_report.R, and files written by other steps to check raw data and the
 # results of each step, e.g. taxonomic names which could not be matched, and
 # stems outside plots
 report_dir <- file.path(ver_dir, "report")
 
-# Directories for L1, L2, L3 datasets, written by ./11_brm.R
+# Directories for L1, L2, L3 datasets, written by ./10_brm.R
 L_list <- c("L1", "L2", "L3")
 L_dir_list <- lapply(L_list, function(x) { 
   file.path(ver_dir, x)
@@ -409,5 +409,5 @@ L_dir_list <- lapply(L_list, function(x) {
 names(L_dir_list) <- L_list
 
 # Diameter thresholds for large trees, in cm, used in figures and tables for
-# site reports in ./05_agb_stem.R and ./12_report.R
+# site reports in ./04_agb_stem.R and ./11_report.R
 large_diam_cm <- c(60, 100)

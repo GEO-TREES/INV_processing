@@ -149,7 +149,7 @@ p_quad_map <- ggplot(quad_xy_local,
     y = "Northing (m)") +
   themeMap() +
   theme(aspect.ratio = 1)
-saveFig(p_quad_map, file.path(report_dir, "10_quad_agbd_map.png"), 
+saveFig(p_quad_map, file.path(report_dir, "09_quad_agbd_map.png"), 
   n_panel = n_plot_quad)
 
 # Figure comparing quadrat AGB density from error propagation and from the
@@ -178,7 +178,7 @@ p_quad_comp <- ggplot(quad_check, aes(x = agb_Mg_sum_ha, y = agbd_Mg_ha_mc_mean)
     x = "Sum of stem AGB (Mg/ha)",
     y = "Simulated AGBD (Mg/ha)") +
   themeFig()
-saveFig(p_quad_comp, file.path(report_dir, "10_quad_agbd_compare.png"), 
+saveFig(p_quad_comp, file.path(report_dir, "09_quad_agbd_compare.png"), 
   width = 7.5, height = 8)
 
 # Quadrats with the most uncertain AGB density
@@ -221,7 +221,7 @@ p_quad_int <- ggplot(quad_rank, aes(x = rank)) +
   theme(
     axis.text.x = element_blank(),
     panel.grid.major.x = element_blank())
-saveFig(p_quad_int, file.path(report_dir, "10_quad_agbd_interval.png"), 
+saveFig(p_quad_int, file.path(report_dir, "09_quad_agbd_interval.png"), 
   n_panel = n_plot_rank)
 
 # Figure of the coefficient of variation of quadrat AGB density in each plot
@@ -241,7 +241,7 @@ p_quad_cv_map <- ggplot(quad_xy_local,
     y = "Northing (m)") +
   themeMap() +
   theme(aspect.ratio = 1)
-saveFig(p_quad_cv_map, file.path(report_dir, "10_quad_agbd_cv_map.png"), 
+saveFig(p_quad_cv_map, file.path(report_dir, "09_quad_agbd_cv_map.png"), 
   n_panel = n_plot_quad)
 
 # Figure of the coefficient of variation against quadrat AGB density
@@ -254,7 +254,7 @@ p_quad_cv <- ggplot(filter(quad_check, !is.na(cv_pct)),
     x = "Simulated AGBD (Mg/ha)",
     y = "Coefficient of variation (%)") +
   themeFig()
-saveFig(p_quad_cv, file.path(report_dir, "10_quad_agbd_cv.png"), 
+saveFig(p_quad_cv, file.path(report_dir, "09_quad_agbd_cv.png"), 
   width = 8, height = 6)
 
 # Figure of the distribution of quadrat AGB density, all plots
@@ -268,7 +268,7 @@ p_quad_hist <- ggplot(quad_check, aes(x = agbd_Mg_ha_mc_mean)) +
     x = "Quadrat AGBD (Mg/ha)", 
     y = "Quadrats") +
   themeFig()
-saveFig(p_quad_hist, file.path(report_dir, "10_quad_agbd_hist.png"), 
+saveFig(p_quad_hist, file.path(report_dir, "09_quad_agbd_hist.png"), 
   width = 8, height = 5)
 
 # Figure of quadrat AGB density across the site, in longitude and latitude
@@ -283,7 +283,7 @@ p_quad_map_site <- ggplot() +
     y = "Latitude") +
   themeMap() +
   theme(axis.text.x = element_text(angle = 45, hjust = 1))
-saveFig(p_quad_map_site, file.path(report_dir, "10_quad_agbd_map_site.png"), 
+saveFig(p_quad_map_site, file.path(report_dir, "09_quad_agbd_map_site.png"), 
   width = 8, height = 8)
 
 # Figure of quadrat AGB density with its 95% interval, all quadrats of the
@@ -311,7 +311,7 @@ p_quad_int_site <- p_quad_int_site +
     x = "Quadrat AGBD (Mg/ha)", 
     y = "Quadrat rank") +
   themeFig()
-saveFig(p_quad_int_site, file.path(report_dir, "10_quad_agbd_interval_site.png"), 
+saveFig(p_quad_int_site, file.path(report_dir, "09_quad_agbd_interval_site.png"), 
   width = 8, height = 6)
 
 # Figures of stem AGB, for stems used to estimate AGB density, across the
@@ -340,7 +340,7 @@ p_stem_map_site <- ggplot() +
     y = "Latitude") +
   themeMap() +
   theme(axis.text.x = element_text(angle = 45, hjust = 1))
-saveFig(p_stem_map_site, file.path(report_dir, "10_stem_agb_map_site.png"), 
+saveFig(p_stem_map_site, file.path(report_dir, "09_stem_agb_map_site.png"), 
   width = 8, height = 8)
 
 quad_xy0 <- quad_xy %>%
@@ -370,5 +370,5 @@ p_stem_map <- ggplot() +
     y = "Northing (m)") +
   themeMap() +
   theme(aspect.ratio = 1)
-saveFig(p_stem_map, file.path(report_dir, "10_stem_agb_map.png"), 
+saveFig(p_stem_map, file.path(report_dir, "09_stem_agb_map.png"), 
   n_panel = n_plot_quad)

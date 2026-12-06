@@ -3,8 +3,8 @@
 # Last updated: 2026-10-21
 
 # Choices made during name matching are stored in a World Flora Online (WFO)
-# cache, `wfo_path`, shared by all product versions of an acquisition. It is
-# stored with the raw data, in the directory containing `raw_dir`.
+# cache, `wfo_path`, kept with the outputs of this step, `wfo_cache.csv`, see
+# `wfoCacheLoad()` in ./run.R. Nothing is written with the raw data.
 #
 # Ambiguous names are only offered for manual matching in interactive
 # sessions. In batch runs (`options(inv.batch = TRUE)`, set by
@@ -211,5 +211,9 @@ write.csv(taxa, file.path(outdir, "stem_taxa.csv"), row.names = FALSE)
 # Write names for review to file, to check raw data
 write.csv(taxa_review, file.path(report_dir, "taxa_review.csv"), row.names = FALSE)
 
-# Write copy of WFO cache alongside outputs
-file.copy(wfo_path, file.path(outdir, "wfo_cache.csv"), overwrite = TRUE)
+# The WFO cache is an output of this step. Write a copy if it was kept 
+# somewhere else
+wfo_out <- file.path(outdir, "wfo_cache.csv")
+if (normalizePath(wfo_path, mustWork = FALSE) != normalizePath(wfo_out, mustWork = FALSE)) {
+  file.copy(wfo_path, wfo_out, overwrite = TRUE)
+}

@@ -19,7 +19,7 @@ cols <- lapply(c(plot = "plot", stem = "stem", pt = "pt", height = "height",
   wd = "wd", taxon = "taxon", dup = "stem_dup", subplot = "subplot"),
   function(x) read.csv(file.path("./templates", paste0(x, "_cols.csv"))))
 
-# Check the simulated tables as ./tests/sim/01_fmt.R does
+# Check the simulated tables as ./tests/sim/fmt.R does
 simCheck <- function(sim) {
   tabs <- c(plot = "plot", stem = "stem", pt = "pt", height = "height", wd = "wd",
     taxon = "taxon", dup = "stem_dup", subplot = "subplot")
@@ -199,7 +199,7 @@ test_that("simSiteWrite() lays out a site as runSite() expects", {
   p_file <- simSiteWrite(sim, dir, param = list(quad_dim = c(25, 25),
     agb_custom = list(model = "L0:model.rds"), wd_method = NULL))
   expect_equal(p_file, file.path(dir, "site_config", "SimSite", "2024", "v1", "param.yaml"))
-  expect_true(file.exists(file.path(dir, "site_config", "SimSite", "2024", "01_fmt.R")))
+  expect_true(file.exists(file.path(dir, "site_config", "SimSite", "2024", "fmt.R")))
   expect_true(file.exists(file.path(dir, "L0", "wfo_cache.csv")))
   expect_setequal(list.files(file.path(dir, "L0", "v1")),
     c("stem.csv", "plot.csv", "pt.csv", "height.csv"))

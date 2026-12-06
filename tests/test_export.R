@@ -1,9 +1,9 @@
 # Tests for copying datasets to the directories of official GEO-TREES
-# uploads, see `exportSite()` in ./export.R
+# uploads, see `exportSite()` in ./zz_export.R
 # Run from the repository root: testthat::test_file("./tests/test_export.R")
 
 # Each test makes the L1, L2 and L3 directories of a run in a temporary
-# workspace, with empty data files and RO-Crate metadata as ./11_brm.R writes
+# workspace, with empty data files and RO-Crate metadata as ./10_brm.R writes
 # them, so the pipeline is not run
 
 library(testthat)
@@ -11,7 +11,7 @@ library(testthat)
 # Repository root, whether run from the root or from ./tests/
 root <- normalizePath(if (file.exists("func.R")) "." else "..")
 
-source(file.path(root, "export.R"))
+source(file.path(root, "zz_export.R"))
 
 # Make the datasets of a run in a new workspace, which is returned
 # @param software version of the code in the RO-Crate metadata, by level

@@ -59,23 +59,25 @@ inv_code_dir <- local({
 #' Processing steps, in the order they are run
 #'
 #' The name of each step is the name of its script, and of its directory of
-#' outputs. ./06_record_fil.R is run after ./01_fmt.R, because the steps 
-#' which estimate wood density, height and AGB use its selection of stems.
-#' ./01_fmt.R is in the acquisition directory, ./site_config/<SITE>/<ACQUISITION>/
+#' outputs. The format step, fmt, is not numbered: its script, fmt.R, is in
+#' the acquisition directory, ./site_config/<SITE>/<ACQUISITION>/.
+#' ./05_record_fil.R is run straight after it, before ./01_taxa.R, because 
+#' the steps which estimate wood density, height and AGB use its selection 
+#' of stems.
 #'
 step_order <- c(
-  "01_fmt",
-  "06_record_fil",
-  "02_taxa",
-  "03_wd",
-  "04_height",
-  "05_agb_stem",
-  "07_quad",
-  "08_agb_mc",
-  "09_stem_summ",
-  "10_quad_summ",
-  "11_brm",
-  "12_report"
+  "fmt",
+  "05_record_fil",
+  "01_taxa",
+  "02_wd",
+  "03_height",
+  "04_agb_stem",
+  "06_quad",
+  "07_agb_mc",
+  "08_stem_summ",
+  "09_quad_summ",
+  "10_brm",
+  "11_report"
 )
 
 #' Files written by the processing steps which other steps read
@@ -97,49 +99,49 @@ stepFiles <- function(e) {
 
   list(
     # Formatted data
-    stem = f("01_fmt", "stem.csv", e$stem_col_class),
-    plot = f("01_fmt", "plot.csv", e$plot_col_class),
-    plot_pt = f("01_fmt", "plot_pt.csv", e$pt_col_class),
-    height = f("01_fmt", "height.csv", e$height_col_class, optional = TRUE),
-    wd = f("01_fmt", "wd.csv", e$wd_col_class, optional = TRUE),
-    taxon = f("01_fmt", "taxon.csv", e$taxon_col_class, optional = TRUE),
-    subplot = f("01_fmt", "subplot.csv", e$subplot_col_class, optional = TRUE),
-    stem_dup = f("01_fmt", "stem_dup.csv", e$stem_dup_col_class),
+    stem = f("fmt", "stem.csv", e$stem_col_class),
+    plot = f("fmt", "plot.csv", e$plot_col_class),
+    plot_pt = f("fmt", "plot_pt.csv", e$pt_col_class),
+    height = f("fmt", "height.csv", e$height_col_class, optional = TRUE),
+    wd = f("fmt", "wd.csv", e$wd_col_class, optional = TRUE),
+    taxon = f("fmt", "taxon.csv", e$taxon_col_class, optional = TRUE),
+    subplot = f("fmt", "subplot.csv", e$subplot_col_class, optional = TRUE),
+    stem_dup = f("fmt", "stem_dup.csv", e$stem_dup_col_class),
 
     # Stem selection
-    record_fil = f("06_record_fil", "record_fil.txt"),
-    record_agbd = f("06_record_fil", "record_agbd.txt"),
-    record_status = f("06_record_fil", "record_status.csv"),
+    record_fil = f("05_record_fil", "record_fil.txt"),
+    record_agbd = f("05_record_fil", "record_agbd.txt"),
+    record_status = f("05_record_fil", "record_status.csv"),
 
     # Taxonomy, wood density, height, AGB
-    taxa = f("02_taxa", "stem_taxa.csv"),
-    taxa_outcome = f("02_taxa", "taxa_outcome.csv"),
-    stem_wd = f("03_wd", "stem_wd.csv"),
-    stem_height = f("04_height", "stem_height.csv"),
-    plot_cent = f("04_height", "plot_cent.csv", plot_id_class),
-    height_mod = f("04_height", "height_mod.rds"),
-    height_mod_comp = f("04_height", "height_mod_comp.csv", optional = TRUE),
-    stem_agb = f("05_agb_stem", "stem_agb.csv"),
+    taxa = f("01_taxa", "stem_taxa.csv"),
+    taxa_outcome = f("01_taxa", "taxa_outcome.csv"),
+    stem_wd = f("02_wd", "stem_wd.csv"),
+    stem_height = f("03_height", "stem_height.csv"),
+    plot_cent = f("03_height", "plot_cent.csv", plot_id_class),
+    height_mod = f("03_height", "height_mod.rds"),
+    height_mod_comp = f("03_height", "height_mod_comp.csv", optional = TRUE),
+    stem_agb = f("04_agb_stem", "stem_agb.csv"),
 
     # Plots and quadrats
-    quad_pt = f("07_quad", "quad_pt.gpkg"),
-    quad_poly = f("07_quad", "quad_poly.gpkg"),
-    plot_poly = f("07_quad", "plot_poly.gpkg"),
-    stem_pt = f("07_quad", "stem_pt.gpkg"),
-    poly_check = f("07_quad", "plot_poly_check.csv", plot_id_class),
-    subplot_check = f("07_quad", "subplot_check.csv", 
+    quad_pt = f("06_quad", "quad_pt.gpkg"),
+    quad_poly = f("06_quad", "quad_poly.gpkg"),
+    plot_poly = f("06_quad", "plot_poly.gpkg"),
+    stem_pt = f("06_quad", "stem_pt.gpkg"),
+    poly_check = f("06_quad", "plot_poly_check.csv", plot_id_class),
+    subplot_check = f("06_quad", "subplot_check.csv", 
       c(plot_id = "character", subplot_id = "character"), optional = TRUE),
 
     # AGB error propagation
-    stem_agb_mc = f("08_agb_mc", "stem_agb_mc.csv"),
-    quad_agb = f("08_agb_mc", "quad_agb.csv", quad_id_class),
-    quad_agb_simu = f("08_agb_mc", "quad_agb_mc.csv", quad_id_class),
-    plot_agb = f("08_agb_mc", "plot_agb.csv", plot_id_class),
-    diam_error_fit = f("08_agb_mc", "diam_error.csv", optional = TRUE),
+    stem_agb_mc = f("07_agb_mc", "stem_agb_mc.csv"),
+    quad_agb = f("07_agb_mc", "quad_agb.csv", quad_id_class),
+    quad_agb_simu = f("07_agb_mc", "quad_agb_mc.csv", quad_id_class),
+    plot_agb = f("07_agb_mc", "plot_agb.csv", plot_id_class),
+    diam_error_fit = f("07_agb_mc", "diam_error.csv", optional = TRUE),
 
     # Summaries
-    stem_summ = f("09_stem_summ", "stem_summ.gpkg"),
-    quad_summ = f("10_quad_summ", "quad_summ.gpkg"),
+    stem_summ = f("08_stem_summ", "stem_summ.gpkg"),
+    quad_summ = f("09_quad_summ", "quad_summ.gpkg"),
 
     # Files to check results
     diam_dup = f("report", "diam_dup.csv", optional = TRUE),
@@ -162,22 +164,22 @@ stepInputs <- function(param) {
   h_model <- if (param$height_method %in% c("field", "custom")) "height_mod"
 
   list(
-    "01_fmt" = character(0),
-    "06_record_fil" = c("stem", "plot"),
-    "02_taxa" = c("stem", "wd", "height", "taxon"),
-    "03_wd" = c("stem", "taxa", "wd", "plot", "record_agbd"),
-    "04_height" = c("stem", "plot", "plot_pt", "height", "stem_wd", "record_agbd"),
-    "05_agb_stem" = c("stem", "stem_wd", "stem_height", "plot", "record_agbd", 
+    "fmt" = character(0),
+    "05_record_fil" = c("stem", "plot"),
+    "01_taxa" = c("stem", "wd", "height", "taxon"),
+    "02_wd" = c("stem", "taxa", "wd", "plot", "record_agbd"),
+    "03_height" = c("stem", "plot", "plot_pt", "height", "stem_wd", "record_agbd"),
+    "04_agb_stem" = c("stem", "stem_wd", "stem_height", "plot", "record_agbd", 
       h_regional, h_model),
-    "07_quad" = c("stem", "plot_pt", "record_agbd", "subplot"),
-    "08_agb_mc" = c("stem", "stem_wd", "stem_height", "stem_agb", "record_fil", 
+    "06_quad" = c("stem", "plot_pt", "record_agbd", "subplot"),
+    "07_agb_mc" = c("stem", "stem_wd", "stem_height", "stem_agb", "record_fil", 
       "record_agbd", "quad_pt", "stem_pt", "plot", "plot_pt", "subplot", 
       h_regional, h_model, if (identical(param$diam_error, "field")) "stem_dup"),
-    "09_stem_summ" = c("stem", "taxa", "stem_wd", "stem_height", "stem_agb", 
+    "08_stem_summ" = c("stem", "taxa", "stem_wd", "stem_height", "stem_agb", 
       "record_fil", "record_agbd", "stem_pt", "stem_agb_mc"),
-    "10_quad_summ" = c("quad_poly", "quad_agb", "stem_summ"),
-    "11_brm" = c("plot", "plot_pt", "plot_poly", "stem_summ", "quad_summ"),
-    "12_report" = c("plot", "plot_pt", "plot_poly", "stem_summ", "quad_summ", 
+    "09_quad_summ" = c("quad_poly", "quad_agb", "stem_summ"),
+    "10_brm" = c("plot", "plot_pt", "plot_poly", "stem_summ", "quad_summ"),
+    "11_report" = c("plot", "plot_pt", "plot_poly", "stem_summ", "quad_summ", 
       "quad_agb_simu", "plot_agb", "poly_check", "record_status", 
       "taxa_outcome", "height_mod_comp", "diam_error_fit", "diam_dup", 
       "stem_outside", "tree_unmapped", "subplot_check", "height", "wd", "taxon")
@@ -237,7 +239,8 @@ cleanOutputs <- function(ver_dir) {
   message("Deleting previous outputs...")
   dirs_out <- outputDirs(ver_dir)
   files_rem <- list.files(dirs_out, recursive = TRUE, full.names = TRUE, all.files = TRUE)
-  files_rem <- files_rem[!basename(files_rem) %in% c("wfo_cache.csv", "wfo_cache.rds")]
+  files_rem <- files_rem[!basename(files_rem) %in% c("wfo_cache.csv", "wfo_cache_previous.csv", 
+    "wfo_cache.rds")]
   invisible(file.remove(files_rem))
 
   # Delete empty sub-directories, deepest first
@@ -249,13 +252,20 @@ cleanOutputs <- function(ver_dir) {
   }
 }
 
-#' Load the WFO cache of taxonomic name matches of an acquisition
+#' Load the WFO cache of taxonomic name matches of a run
 #'
-#' The cache is shared by all product versions of an acquisition, and is
-#' stored with the raw data, in the directory containing `raw_dir`. It is a 
+#' The cache is an output: it is kept in the output directory, in
+#' `01_taxa/wfo_cache.csv`, and is not deleted by `cleanOutputs()`. It is a 
 #' .csv file, see `wfoCacheWrite()` in ./func.R, so that name matching choices 
-#' can be reviewed without R. A cache saved as .rds by a previous version of 
-#' the pipeline is converted, and the .rds file is not deleted.
+#' can be reviewed without R. 
+#'
+#' Nothing is written with the raw data. An output directory which has no 
+#' cache yet starts from a `wfo_cache.csv` supplied with the raw data, if 
+#' there is one: in `raw_dir`, else in the directory containing it, where the 
+#' cache was kept before, else one directory further up. So the matches of 
+#' another product version, or those which come with example data, can be 
+#' reused. Otherwise a cache saved as .rds by a previous version of the 
+#' pipeline is converted, and the .rds file is not deleted.
 #'
 #' With `options(inv.wfo_fresh = TRUE)` the saved cache is not used: every 
 #' name is matched again. The saved cache is first copied to 
@@ -264,13 +274,8 @@ cleanOutputs <- function(ver_dir) {
 #' @param e environment of the run, created by `runSite()`
 #'
 wfoCacheLoad <- function(e) {
-  wfo_path <- file.path(dirname(e$param$raw_dir), "wfo_cache.csv")
-  # Before `raw_version` was retired, `raw_dir` was one directory up
-  wfo_before <- file.path(dirname(dirname(e$param$raw_dir)), "wfo_cache.csv")
-  if (!file.exists(wfo_path) && file.exists(wfo_before)) {
-    message("Copying ", wfo_before, " to ", wfo_path)
-    file.copy(wfo_before, wfo_path)
-  }
+  wfo_path <- file.path(e$ver_dir, "01_taxa", "wfo_cache.csv")
+  dir.create(dirname(wfo_path), recursive = TRUE, showWarnings = FALSE)
   if (isTRUE(getOption("inv.wfo_fresh"))) {
     if (file.exists(wfo_path)) {
       wfo_prev <- file.path(dirname(wfo_path), "wfo_cache_previous.csv")
@@ -278,14 +283,20 @@ wfoCacheLoad <- function(e) {
       message("Names matched before are not used. They are kept in ", wfo_prev)
     }
     e$wfoCacheWrite(wfo_path, cache = list())
-  }
-  if (!file.exists(wfo_path)) {
+  } else if (!file.exists(wfo_path)) {
+    raw_dir <- e$param$raw_dir
+    wfo_in <- file.path(c(raw_dir, dirname(raw_dir), dirname(dirname(raw_dir))), 
+      "wfo_cache.csv")
+    wfo_in <- wfo_in[file.exists(wfo_in)]
     wfo_old <- c(
-      file.path(dirname(e$param$raw_dir), "wfo_cache.rds"),
+      file.path(dirname(raw_dir), "wfo_cache.rds"),
       file.path(e$acq_dir, "wfo_cache.rds"), 
-      file.path(e$ver_dir, "02_taxa", "wfo_cache.rds"))
+      file.path(e$ver_dir, "01_taxa", "wfo_cache.rds"))
     wfo_old <- wfo_old[file.exists(wfo_old)]
-    if (length(wfo_old) > 0) {
+    if (length(wfo_in) > 0) {
+      message("Starting from the names matched before in ", wfo_in[1])
+      file.copy(wfo_in[1], wfo_path)
+    } else if (length(wfo_old) > 0) {
       message("Converting ", wfo_old[1], " to ", wfo_path)
       e$wfoCacheWrite(wfo_path, cache = readRDS(wfo_old[1]))
     }
@@ -309,9 +320,9 @@ wfoCacheLoad <- function(e) {
 #' @param clean logical, if TRUE the outputs of previous runs of this software 
 #'     version are deleted first, except the WFO cache
 #' @param batch logical, if TRUE ambiguous taxonomic names are not prompted 
-#'     for, see ./02_taxa.R. Sessions which are not interactive never prompt
+#'     for, see ./01_taxa.R. Sessions which are not interactive never prompt
 #' @param from,to optional names of the first and last steps to run, see 
-#'     `step_order`, e.g. `from = "08_agb_mc"` to repeat AGB error propagation 
+#'     `step_order`, e.g. `from = "07_agb_mc"` to repeat AGB error propagation 
 #'     and the steps after it, using the outputs of earlier steps from a 
 #'     previous run
 #' @param workspace directory with ./site_config/ and ./dat/, by default the
@@ -390,7 +401,7 @@ runSite <- function(p_file, clean = FALSE, batch = !interactive(),
   }
 
   # If S3, copy raw data from S3 bucket to local directory
-  if (e$param$opt_s3 && "01_fmt" %in% step_run) {
+  if (e$param$opt_s3 && "fmt" %in% step_run) {
     # Define S3 bucket where MAAP user directories are located
     s3_client <- paws::s3(config = list(region = "us-west-2"))
     bucket <- "maap-ops-workspace"
@@ -411,7 +422,7 @@ runSite <- function(p_file, clean = FALSE, batch = !interactive(),
   # Raw data, e.g. ./dat/sites/<SITE>/INV/<ACQUISITION>/L0/v1. Corrected raw
   # data go in a new directory, so that outputs can be reproduced
   e$indir <- e$param$raw_dir
-  if ("01_fmt" %in% step_run && !dir.exists(e$indir)) {
+  if ("fmt" %in% step_run && !dir.exists(e$indir)) {
     stop("Raw data directory not found: ", e$indir)
   }
 
@@ -425,7 +436,7 @@ runSite <- function(p_file, clean = FALSE, batch = !interactive(),
     # Each step has its own environment, so that objects created by one step 
     # are not used by another without being written to file
     es <- new.env(parent = e)
-    es$outdir <- if (s == "12_report") e$report_dir else file.path(e$ver_dir, s)
+    es$outdir <- if (s == "11_report") e$report_dir else file.path(e$ver_dir, s)
 
     for (i in inputs[[s]]) {
       if (!i %in% names(read_cache)) {
@@ -436,15 +447,15 @@ runSite <- function(p_file, clean = FALSE, batch = !interactive(),
     }
 
     # AGB uses diameters corrected for taper, see `taper_method`
-    if (s %in% c("05_agb_stem", "08_agb_mc")) {
+    if (s %in% c("04_agb_stem", "07_agb_mc")) {
       es$stem <- e$taperDiam(es$stem, es$stem_height)
     }
-    if (s == "02_taxa") {
+    if (s == "01_taxa") {
       es$wfo_path <- wfoCacheLoad(e)
     }
 
-    script <- if (s == "01_fmt") {
-      file.path(e$acq_dir, "01_fmt.R") 
+    script <- if (s == "fmt") {
+      file.path(e$acq_dir, "fmt.R") 
     } else {
       file.path(code_dir, paste0(s, ".R"))
     }

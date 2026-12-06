@@ -9,7 +9,7 @@
 # define the stem codes translated into GEO-TREES stem codes.
 #
 # To use this template for a site, copy it to
-# ./site_config/<SITE>/<ACQUISITION>/01_fmt.R, put the raw data in
+# ./site_config/<SITE>/<ACQUISITION>/fmt.R, put the raw data in
 # `raw_dir` defined in param.yaml, and check every line marked
 # "TODO". When run by
 # `runSite()` in ./run.R, `param`, `indir`, `outdir`, and the column templates are
@@ -36,7 +36,7 @@ if (!exists("param")) {
   p_file <- "./site_config/<SITE>/<ACQUISITION>/v1/param.yaml"  # TODO
   param <- read_yaml(p_file)
   indir <- param$raw_dir
-  outdir <- file.path(param$out_dir, "01_fmt")
+  outdir <- file.path(param$out_dir, "fmt")
   dir.create(outdir, showWarnings = FALSE, recursive = TRUE)
 
   stem_cols <- read.csv("./templates/stem_cols.csv")

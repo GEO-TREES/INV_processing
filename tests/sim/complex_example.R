@@ -354,8 +354,8 @@ p_file <- simSiteWrite(sim, out, param, files = files)
 in_dir <- file.path(out, "L0", "v1")
 
 # The tables as a user of the app might give them, read by the format script
-# of the app in place of ./tests/sim/01_fmt.R
-writeLines(app_fmt_script, file.path(dirname(dirname(p_file)), "01_fmt.R"))
+# of the app in place of ./tests/sim/fmt.R
+writeLines(app_fmt_script, file.path(dirname(dirname(p_file)), "fmt.R"))
 
 # Decimal years as dates
 isoDate <- function(x) {

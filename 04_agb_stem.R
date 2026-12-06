@@ -12,10 +12,10 @@
 # the minimum diameter threshold of the plot, are treated as single-stemmed
 # trees.
 #
-# Allometry matches that used in ./08_agb_mc.R:
+# Allometry matches that used in ./07_agb_mc.R:
 #   "regional" - Chave et al. (2014) Eq. 7, using environmental stress (E) at plot centre
 #   "field" - Chave et al. (2014) Eq. 4, using heights from local height-diameter model,
-#     a Bayesian model, see ./04_height.R: the median prediction of its
+#     a Bayesian model, see ./03_height.R: the median prediction of its
 #     posterior draws
 #   "custom" - Chave et al. (2014) Eq. 4, using heights from the height-diameter
 #     model in `height_custom`
@@ -26,10 +26,10 @@
 # `agb_method` is "custom", see `agbAllometryParam()` in ./func.R
 #
 # Diameters are corrected for taper if `taper_method` is set, see 
-# ./04_height.R
+# ./03_height.R
 
 # Stems which form multi-stemmed trees are the stems used to estimate AGB
-# density, `record_agbd`, see ./06_record_fil.R. If `multi_stem_method` is 
+# density, `record_agbd`, see ./05_record_fil.R. If `multi_stem_method` is 
 # "stem", AGB is estimated for each stem separately
 tree_include <- if (param$multi_stem_method == "equivalent") record_agbd else character(0)
 
@@ -69,7 +69,7 @@ if (any(tree$n_taxa > 1)) {
 # Estimate tree-level AGB
 # computeAGB() returns a vector of tree AGB in Mg. Stems without a diameter,
 # see `missing_diam_method` in param.yaml, have no AGB estimate here. Their 
-# diameters are imputed in ./08_agb_mc.R
+# diameters are imputed in ./07_agb_mc.R
 muffleNA <- function(w) {
   if (grepl("NA values in D", conditionMessage(w))) invokeRestart("muffleWarning")
 }
@@ -117,7 +117,7 @@ write.csv(stem_agb, file.path(outdir, "stem_agb.csv"), row.names = FALSE)
 
 # Summarise AGB of stems used to estimate AGB density in each plot, using the
 # nominal plot area. Quadrat-level AGB density, from the fitted plot 
-# polygons, is estimated in ./08_agb_mc.R
+# polygons, is estimated in ./07_agb_mc.R
 agb_plot <- stem %>%
   dplyr::select(record_id, plot_id) %>%
   inner_join(., stem_agb, by = "record_id") %>%
@@ -161,7 +161,7 @@ p_agb <- ggplot(tree_check, aes(x = diam_eq_cm, y = agb_Mg)) +
     x = "Diameter (cm)",
     y = "AGB (Mg)") +
   themeFig()
-saveFig(p_agb, file.path(report_dir, "05_agb_diam.png"), width = 8, height = 6)
+saveFig(p_agb, file.path(report_dir, "04_agb_diam.png"), width = 8, height = 6)
 
 # Figure of the share of AGB in each diameter class, for trees used to
 # estimate AGB density, all plots. Classes from `diam_class_max_cm` upwards
@@ -194,4 +194,4 @@ p_diam_class <- ggplot(diam_class, aes(x = label, y = pct_agb)) +
     y = "Share of AGB (%)") +
   themeFig() +
   theme(axis.text.x = element_text(angle = 45, hjust = 1))
-saveFig(p_diam_class, file.path(report_dir, "05_agb_diam_class.png"), width = 8, height = 5)
+saveFig(p_diam_class, file.path(report_dir, "04_agb_diam_class.png"), width = 8, height = 5)

@@ -1,6 +1,6 @@
 # Format tables uploaded in the GEO-TREES Shiny app
 # Used by the format script the app writes for an acquisition, 
-# ./site_config/<SITE>/<ACQUISITION>/01_fmt.R, see `app_fmt_script` below
+# ./site_config/<SITE>/<ACQUISITION>/fmt.R, see `app_fmt_script` below
 
 # Tables uploaded in the app are already in the GEO-TREES format, see
 # ./templates/, so they are only tidied, checked, and written to `outdir` 
@@ -11,8 +11,9 @@
 #' Tables of an acquisition which can be uploaded in the app
 #'
 #' `file` is the name of the table in the raw data directory, `out` its 
-#' name in the outputs of ./01_fmt.R, `cols` the name of its column spec
-#' table, see ./00_param.R, and `need` the columns which must be uploaded.
+#' name in the outputs of the format step, fmt, `cols` the name of its 
+#' column spec table, see ./00_param.R, and `need` the columns which must be
+#' uploaded.
 #' Other columns of the template are added, empty, if they are missing
 #'
 app_tables <- list(
@@ -69,7 +70,7 @@ app_fmt_script <- c(
 
 #' Was a format script written by the app?
 #'
-#' @param file path of ./site_config/<SITE>/<ACQUISITION>/01_fmt.R
+#' @param file path of ./site_config/<SITE>/<ACQUISITION>/fmt.R
 #'
 #' @return logical, FALSE if the file does not exist
 #'
@@ -284,13 +285,13 @@ appFmtRaw <- function(indir, dir, code_dir = NULL) {
 
 #' Format the tables of an acquisition uploaded in the app
 #'
-#' Run by ./site_config/<SITE>/<ACQUISITION>/01_fmt.R, see `app_fmt_script`.
+#' Run by ./site_config/<SITE>/<ACQUISITION>/fmt.R, see `app_fmt_script`.
 #' A table is read from its file in the GEO-TREES format in `indir`, e.g.
 #' `stem.csv`. Without that file, it is made from the raw tables of `indir`
 #' and their mapping, see `appFmtRaw()`
 #'
 #' @param indir directory of raw data, `raw_dir`
-#' @param outdir output directory of ./01_fmt.R
+#' @param outdir output directory of the format step, fmt
 #' @param param parameters, from ./00_param.R
 #' @param env environment of the step, with the column spec tables, e.g.
 #'     `stem_cols`, and the functions of ./func.R

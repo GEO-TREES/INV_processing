@@ -5,7 +5,7 @@
 # Local wood density needs measurements, see `wd_method`
 if (param$wd_method %in% c("field", "local") && is.null(wd)) {
   stop("`wd_method` is \"", param$wd_method, "\", but there are no wood ",
-    "density measurements: ./01_fmt.R of the acquisition does not write wd.csv")
+    "density measurements: ./fmt.R of the acquisition does not write wd.csv")
 }
 
 # Join taxonomy data to stem data
@@ -156,11 +156,11 @@ wd_level <- wd_check %>%
 msgTable(wd_level, "Wood density (g cm-3) by taxonomic level of the estimate:")
 
 # Figure of wood density at each taxonomic level of the estimate, for stems
-# used to estimate AGB density, `record_agbd`, see ./06_record_fil.R
+# used to estimate AGB density, `record_agbd`, see ./05_record_fil.R
 wd_fig <- filter(wd_check, as.character(record_id) %in% record_agbd)
 p_wd <- wdLevelPlot(wd_fig$meanWD, wd_fig$level) +
   labs(
     title = "Wood density estimates by taxonomic level",
     subtitle = "Stems used to estimate AGBD. Y-axis scales differ")
-saveFig(p_wd, file.path(report_dir, "03_wd_level.png"), width = 8,
+saveFig(p_wd, file.path(report_dir, "02_wd_level.png"), width = 8,
   height = 2 + 2.2 * nlevels(droplevels(wd_fig$level)))

@@ -13,14 +13,14 @@ stem_summ <- stem %>%
   left_join(., st_drop_geometry(stem_pt), by = "record_id") %>%
   mutate(
     # Stems without coordinates in trees with other stems that have
-    # coordinates take the quadrat of the tree, see ./08_agb_mc.R
+    # coordinates take the quadrat of the tree, see ./07_agb_mc.R
     quadrat_id = coalesce(quadrat_id_tree, quadrat_id),
     # Used to estimate AGB, and AGB density. Stems outside the quadrat grid
     # are not used to estimate AGB density
     in_agb_calc = record_id %in% record_fil,
     in_quadrat_calc = in_quadrat_calc %in% TRUE,
-    # Diameter imputed in ./08_agb_mc.R, and coordinates from the mean of the 
-    # other stems of the tree in ./07_quad.R
+    # Diameter imputed in ./07_agb_mc.R, and coordinates from the mean of the 
+    # other stems of the tree in ./06_quad.R
     diam_imputed = diam_imputed %in% TRUE,
     xy_from_tree = xy_from_tree %in% TRUE) %>%
   dplyr::select(-quadrat_id_tree) %>%

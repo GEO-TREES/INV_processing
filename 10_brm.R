@@ -121,7 +121,7 @@ stopifnot(all(!is.na(L3_quad$AGBD_stand_ci_upper)))
 stopifnot(!all(L3_quad$AGBD_stand_estimate == 0))
 
 # Construct output filenames, from the levels of the directories of official
-# GEO-TREES uploads, see ./export.R
+# GEO-TREES uploads, see ./zz_export.R
 L1_filename <- paste(
     param$site_id, 
     "INV", 

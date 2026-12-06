@@ -164,8 +164,8 @@ test_that("parameters files written by the app are accepted by 00_param.R", {
   expect_equal(appParamBuild(appValues(taxon_method = "table"))$taxon_method, "table")
   expect_equal(appParamValues(list(taxon_method = "table"))$taxon_method, "table")
   # Steps are named for the user, in the order they run
-  expect_equal(appStepNames("02_taxa", "03_wd"), c("Taxonomy", "Wood density"))
-  expect_equal(appStepNames("01_fmt", "02_taxa"), c("Check the data", "Stem selection", "Taxonomy"))
+  expect_equal(appStepNames("01_taxa", "02_wd"), c("Taxonomy", "Wood density"))
+  expect_equal(appStepNames("fmt", "01_taxa"), c("Check the data", "Stem selection", "Taxonomy"))
   expect_true(all(app_step_order %in% names(app_step_labels)))
   expect_error(appParamBuild(appValues(author_name = "")), "author_name")
   # The licence is not an input of the app: it is kept from a parameters
@@ -528,24 +528,24 @@ test_that("named numbers are parsed", {
 
 test_that("only steps which use a changed parameter are run again", {
   p <- appParamBuild(appValues())
-  expect_equal(appStepFrom(p, NULL, NULL, step_order), "01_fmt")
-  expect_equal(appStepFrom(p, p, "04_height", step_order), "05_agb_stem")
-  expect_equal(appStepFrom(p, p, "12_report", step_order), "12_report")
+  expect_equal(appStepFrom(p, NULL, NULL, step_order), "fmt")
+  expect_equal(appStepFrom(p, p, "03_height", step_order), "04_agb_stem")
+  expect_equal(appStepFrom(p, p, "11_report", step_order), "11_report")
   p2 <- p
   p2$wd_method <- "local"
-  expect_equal(appStepFrom(p2, p, "08_agb_mc", step_order), "03_wd")
+  expect_equal(appStepFrom(p2, p, "07_agb_mc", step_order), "02_wd")
   p2 <- p
   p2$quad_dim <- c(25, 25)
-  expect_equal(appStepFrom(p2, p, "08_agb_mc", step_order), "07_quad")
-  expect_equal(appStepFrom(p2, p, "03_wd", step_order), "04_height")
+  expect_equal(appStepFrom(p2, p, "07_agb_mc", step_order), "06_quad")
+  expect_equal(appStepFrom(p2, p, "02_wd", step_order), "03_height")
   p2 <- p
   p2$raw_dir <- "./dat/sites/Site1/INV/2024/L0/v2"
-  expect_equal(appStepFrom(p2, p, "08_agb_mc", step_order), "01_fmt")
+  expect_equal(appStepFrom(p2, p, "07_agb_mc", step_order), "fmt")
   p2 <- p
   p2$agbd_diam_min_cm <- 5
-  expect_equal(appStepFrom(p2, p, "08_agb_mc", step_order), "06_record_fil")
+  expect_equal(appStepFrom(p2, p, "07_agb_mc", step_order), "05_record_fil")
   # Each parameter a step reads is run from that step or an earlier one
-  for (s in setdiff(step_order, c("01_fmt", "09_stem_summ", "11_brm", "12_report"))) {
+  for (s in setdiff(step_order, c("fmt", "08_stem_summ", "10_brm", "11_report"))) {
     used <- unique(unlist(regmatches(readLines(paste0("./", s, ".R")), 
       gregexpr("param\\$[a-z_0-9]+", readLines(paste0("./", s, ".R"))))))
     used <- intersect(sub("param\\$", "", used), names(app_param_step))
@@ -555,12 +555,12 @@ test_that("only steps which use a changed parameter are run again", {
 })
 
 test_that("the log of a run gives the last step, the error and warnings", {
-  log <- c("Parameters: x", "01_fmt.R", "06_record_fil.R", 
-    "Warning in f(x) :", "  3 stems have no `code`", "02_taxa.R",
-    "Error while running './02_taxa.R': something failed", "Error in f() : something failed", 
+  log <- c("Parameters: x", "fmt.R", "05_record_fil.R", 
+    "Warning in f(x) :", "  3 stems have no `code`", "01_taxa.R",
+    "Error while running './01_taxa.R': something failed", "Error in f() : something failed", 
     "Execution halted")
-  expect_equal(appStepDone(log, ok = FALSE), "06_record_fil")
-  expect_equal(appStepDone(log[1:6], ok = TRUE), "02_taxa")
+  expect_equal(appStepDone(log, ok = FALSE), "05_record_fil")
+  expect_equal(appStepDone(log[1:6], ok = TRUE), "01_taxa")
   expect_null(appStepDone(log[1:2], ok = FALSE))
   s <- appLogSummary(log)
   expect_equal(s$error, "something failed")
@@ -599,12 +599,12 @@ test_that("uploaded tables are formatted and run", {
   acq_dir <- file.path(dir, "site_config", "Site1", "2024")
   p_file <- file.path(acq_dir, "v1", "param.yaml")
   appParamWrite(p, p_file)
-  writeLines(app_fmt_script, file.path(acq_dir, "01_fmt.R"))
-  expect_true(appFmtIsApp(file.path(acq_dir, "01_fmt.R")))
-  expect_false(appFmtIsApp("./tests/fixture/site_config/Site1/2024/01_fmt.R"))
+  writeLines(app_fmt_script, file.path(acq_dir, "fmt.R"))
+  expect_true(appFmtIsApp(file.path(acq_dir, "fmt.R")))
+  expect_false(appFmtIsApp("./tests/fixture/site_config/Site1/2024/fmt.R"))
 
-  run <- suppressWarnings(suppressMessages(runSite(p_file, to = "06_record_fil")))
-  out <- file.path(run$ver_dir, "01_fmt")
+  run <- suppressWarnings(suppressMessages(runSite(p_file, to = "05_record_fil")))
+  out <- file.path(run$ver_dir, "fmt")
   stem_out <- read.csv(file.path(out, "stem.csv"))
   stem_in <- read.csv(file.path(data_dir, "stem.csv"))
   expect_equal(names(stem_out), read.csv("./templates/stem_cols.csv")$column_name)
@@ -622,7 +622,7 @@ test_that("uploaded tables are formatted and run", {
   # A table without a column which is needed stops with its name
   write.csv(stem[, names(stem) != "diam_cm"], file.path(indir, "stem.csv"), 
     row.names = FALSE, na = "")
-  expect_error(suppressWarnings(suppressMessages(runSite(p_file, to = "01_fmt"))), 
+  expect_error(suppressWarnings(suppressMessages(runSite(p_file, to = "fmt"))), 
     "missing columns: diam_cm")
 })
 
@@ -631,7 +631,7 @@ test_that("figures of the effect of choices follow the choices", {
   grDevices::pdf(NULL)
   on.exit(grDevices::dev.off())
 
-  # Stems: the status follows the checks of 06_record_fil.R
+  # Stems: the status follows the checks of 05_record_fil.R
   stem <- data.frame(plot_id = "P1", 
     code = c("AS", "AS", "AS", "ASB", "S", "A", "AT", "", "AS", "AS"),
     diam_cm = c(30, 8, 12, 40, 50, 20, 25, 15, NA, 22),
@@ -675,7 +675,7 @@ test_that("figures of the effect of choices follow the choices", {
   expect_equal(out$site, 0.0673 * (0.5 * out$D^2 * h)^0.976 / 1000)
   expect_equal(max(out$D), 100)
 
-  # Quadrats: the grid is aligned as in 07_quad.R
+  # Quadrats: the grid is aligned as in 06_quad.R
   g <- appQuadGrid(c(0, 250), c(0, 250), c(100, 100), "centre")
   expect_equal(g$x, c(25, 125, 225))
   expect_equal(g$n, 4)
@@ -711,14 +711,14 @@ test_that("plot polygons are fitted with each method", {
 test_that("stems of a run are read with their IDs", {
   source("./app/preview.R", local = TRUE)
   d <- tempfile()
-  dir.create(file.path(d, "01_fmt"), recursive = TRUE)
-  dir.create(file.path(d, "05_agb_stem"))
+  dir.create(file.path(d, "fmt"), recursive = TRUE)
+  dir.create(file.path(d, "04_agb_stem"))
   expect_null(appStemPoints(d, "agb"))
   write.csv(data.frame(record_id = 1:3, plot_id = "01", tree_id = c("a", "b", "c"),
     stem_id = c("a1", "b1", "c1"), taxon_name = c("x y", NA, "z"), diam_cm = c(10, NA, 30)),
-    file.path(d, "01_fmt", "stem.csv"), row.names = FALSE)
+    file.path(d, "fmt", "stem.csv"), row.names = FALSE)
   write.csv(data.frame(record_id = c(3, 1, 2), agb_Mg = c(0.9, 0.05, 0.1)),
-    file.path(d, "05_agb_stem", "stem_agb.csv"), row.names = FALSE)
+    file.path(d, "04_agb_stem", "stem_agb.csv"), row.names = FALSE)
   x <- appStemPoints(d, "agb")
   expect_equal(x$record_id, c("1", "3"))
   expect_equal(x$plot_id, c("01", "01"))
@@ -800,26 +800,45 @@ test_that("names without a match are chosen by hand and saved in the WFO cache",
 })
 
 test_that("progress of a run is read from its log", {
-  log <- c("Parameters", "01_fmt.R", "x", "06_record_fil.R", "02_taxa.R",
+  log <- c("Parameters", "fmt.R", "x", "05_record_fil.R", "01_taxa.R",
     "Matching taxonomic names: 2 / 4")
-  pr <- appRunProgress(log, "01_fmt", "03_wd")
+  pr <- appRunProgress(log, "fmt", "02_wd")
   expect_equal(pr[c("i", "n", "label", "detail")],
     list(i = 3L, n = 4L, label = "Taxonomy", detail = "part 2 of 4"))
   expect_equal(pr$frac, (2 + 1.5 / 4) / 4)
-  expect_equal(appRunProgress(character(0), "01_fmt", "12_report")$frac, 0)
-  pr <- appRunProgress(c("08_agb_mc.R", "1 / 5 - 1 (3 trees)", "5 / 5 - 5 (2 trees)"),
-    "08_agb_mc", "09_stem_summ")
+  expect_equal(appRunProgress(character(0), "fmt", "11_report")$frac, 0)
+  pr <- appRunProgress(c("07_agb_mc.R", "1 / 5 - 1 (3 trees)", "5 / 5 - 5 (2 trees)"),
+    "07_agb_mc", "08_stem_summ")
   expect_equal(pr$frac, 0.45)
+})
+
+test_that("the cache of name matches is kept with the outputs", {
+  d <- tempfile("wfo_")
+  indir <- file.path(d, "L0", "v1")
+  out <- file.path(d, "out")
+  dir.create(indir, recursive = TRUE)
+  f <- file.path(out, "01_taxa", "wfo_cache.csv")
+  expect_equal(appWfoPath(indir, out), f)
+  expect_equal(appWfoPath(indir, out, seed = TRUE), f)
+  expect_false(dir.exists(out))
+  # A cache supplied with the raw data is read, and copied to add matches
+  writeLines("a", file.path(d, "L0", "wfo_cache.csv"))
+  expect_equal(appWfoPath(indir, out), file.path(d, "L0", "wfo_cache.csv"))
+  expect_false(dir.exists(out))
+  expect_equal(appWfoPath(indir, out, seed = TRUE), f)
+  expect_equal(readLines(f), "a")
+  expect_equal(appWfoPath(indir, out), f)
+  unlink(d, recursive = TRUE)
 })
 
 test_that("existing outputs and parameters files are found before they are overwritten", {
   d <- tempfile("over_")
-  dir.create(file.path(d, "01_fmt"), recursive = TRUE)
+  dir.create(file.path(d, "fmt"), recursive = TRUE)
   expect_equal(appOutputsExisting(file.path(d, "none")), 0)
   expect_equal(appOutputsExisting(d), 0)
   writeLines("a", file.path(d, "wfo_cache.csv"))
   expect_equal(appOutputsExisting(d), 0)
-  writeLines("a", file.path(d, "01_fmt", "stem.csv"))
+  writeLines("a", file.path(d, "fmt", "stem.csv"))
   dir.create(file.path(d, "report"))
   writeLines("a", file.path(d, "report", "site_summary.csv"))
   expect_equal(appOutputsExisting(d), 2)

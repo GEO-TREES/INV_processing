@@ -16,17 +16,17 @@
 # From the command line, in the workspace, i.e. the directory with
 # ./site_config/ and ./dat/:
 #
-#   Rscript export.R <param.yaml> [<param.yaml> ...] [--dest=<DIR>]
+#   Rscript zz_export.R <param.yaml> [<param.yaml> ...] [--dest=<DIR>]
 #     [--overwrite] [--workspace=<DIR>]
 #
-# Or in R: source("./export.R"); exportSite("./site_config/<SITE>/<ACQUISITION>/v1/param.yaml")
+# Or in R: source("./zz_export.R"); exportSite("./site_config/<SITE>/<ACQUISITION>/v1/param.yaml")
 #
 # This script does not use the other scripts of the repository, so it can be
 # run on its own. It needs the packages yaml and jsonlite.
 
 #' Software version recorded in the RO-Crate metadata of a dataset
 #'
-#' @param file path of `ro-crate-metadata.json`, written by ./11_brm.R
+#' @param file path of `ro-crate-metadata.json`, written by ./10_brm.R
 #'
 #' @return string, e.g. "v0.1"
 #'
@@ -159,7 +159,7 @@ if (!interactive() && sys.nframe() == 0) {
   args <- commandArgs(trailingOnly = TRUE)
   usage <- paste0(
     "Usage:\n",
-    "  Rscript export.R <param.yaml> [<param.yaml> ...] [--dest=<DIR>] [--overwrite] [--workspace=<DIR>]\n",
+    "  Rscript zz_export.R <param.yaml> [<param.yaml> ...] [--dest=<DIR>] [--overwrite] [--workspace=<DIR>]\n",
     "--dest is the directory in which the upload directories are made, by\n",
     "  default ./dat/upload\n",
     "--overwrite replaces files already in the upload directories of a run\n",

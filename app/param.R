@@ -54,36 +54,36 @@ appParamDefault <- function() {
 #' first step
 #'
 app_param_step <- c(
-  agbd_diam_min_cm = "06_record_fil",
-  include_broken = "06_record_fil",
-  growth_form_exclude = "06_record_fil",
-  missing_diam_method = "06_record_fil",
-  wd_method = "03_wd",
-  taxon_method = "02_taxa",
-  height_method = "04_height",
-  height_field = "04_height",
-  height_custom = "04_height",
-  taper_method = "04_height",
-  taper_species = "04_height",
-  taper_custom = "04_height",
-  multi_stem_method = "05_agb_stem",
-  stem_allometry = "05_agb_stem",
-  stem_allometry_custom = "05_agb_stem",
-  agb_method = "05_agb_stem",
-  agb_custom = "05_agb_stem",
-  quad_dim = "07_quad",
-  quad_origin = "07_quad",
-  quad_grid_tol = "07_quad",
-  polygon_method = "07_quad",
-  corner_outlier_dist_m = "07_quad",
-  outside_max_dist_m = "07_quad",
-  corner_error = "07_quad",
-  diam_error = "08_agb_mc",
-  crown_method = "08_agb_mc",
-  crown_custom = "08_agb_mc",
-  unmapped_method = "08_agb_mc",
-  product_version = "11_brm",
-  rocrate = "11_brm")
+  agbd_diam_min_cm = "05_record_fil",
+  include_broken = "05_record_fil",
+  growth_form_exclude = "05_record_fil",
+  missing_diam_method = "05_record_fil",
+  wd_method = "02_wd",
+  taxon_method = "01_taxa",
+  height_method = "03_height",
+  height_field = "03_height",
+  height_custom = "03_height",
+  taper_method = "03_height",
+  taper_species = "03_height",
+  taper_custom = "03_height",
+  multi_stem_method = "04_agb_stem",
+  stem_allometry = "04_agb_stem",
+  stem_allometry_custom = "04_agb_stem",
+  agb_method = "04_agb_stem",
+  agb_custom = "04_agb_stem",
+  quad_dim = "06_quad",
+  quad_origin = "06_quad",
+  quad_grid_tol = "06_quad",
+  polygon_method = "06_quad",
+  corner_outlier_dist_m = "06_quad",
+  outside_max_dist_m = "06_quad",
+  corner_error = "06_quad",
+  diam_error = "07_agb_mc",
+  crown_method = "07_agb_mc",
+  crown_custom = "07_agb_mc",
+  unmapped_method = "07_agb_mc",
+  product_version = "10_brm",
+  rocrate = "10_brm")
 
 #' Default directories of an acquisition
 #'
@@ -127,20 +127,35 @@ appOutLabel <- function(p) {
   "v1"
 }
 
-#' Path of the cache of name matches of an acquisition
+#' Path of the cache of name matches of a run
 #'
-#' As in `wfoCacheLoad()` in ./run.R: `wfo_cache.csv` in the directory
-#' containing the raw data directory. A cache in the directory above, where it
-#' was before `raw_version` was retired, is copied
+#' As in `wfoCacheLoad()` in ./run.R: `01_taxa/wfo_cache.csv` in the output
+#' directory. Nothing is written with the raw data. Where the output
+#' directory has no cache yet, a `wfo_cache.csv` supplied with the raw data
+#' is used: in the raw data directory, else in the directory containing it,
+#' else one directory further up
 #'
 #' @param indir raw data directory, `raw_dir`
+#' @param ver_dir output directory, `out_dir`
+#' @param seed logical, if TRUE a cache supplied with the raw data is copied
+#'     to the output directory, to add matches to it. If FALSE its own path
+#'     is returned, to read it
 #'
-appWfoPath <- function(indir) {
-  f <- file.path(dirname(indir), "wfo_cache.csv")
-  before <- file.path(dirname(dirname(indir)), "wfo_cache.csv")
-  if (!file.exists(f) && file.exists(before) && dir.exists(dirname(f))) {
-    file.copy(before, f)
+appWfoPath <- function(indir, ver_dir, seed = FALSE) {
+  f <- file.path(ver_dir, "01_taxa", "wfo_cache.csv")
+  if (file.exists(f)) {
+    return(f)
   }
+  f_in <- file.path(c(indir, dirname(indir), dirname(dirname(indir))), "wfo_cache.csv")
+  f_in <- f_in[file.exists(f_in)]
+  if (length(f_in) == 0) {
+    return(f)
+  }
+  if (!seed) {
+    return(f_in[1])
+  }
+  dir.create(dirname(f), recursive = TRUE, showWarnings = FALSE)
+  file.copy(f_in[1], f)
   f
 }
 
@@ -402,12 +417,12 @@ app_eq_vars <- list(
   crown_custom = c(D = "diameter (cm)"))
 
 #' Names of the processing steps for the user, by the name of their script
-app_step_labels <- c("01_fmt" = "Check the data", "06_record_fil" = "Stem selection",
-  "02_taxa" = "Taxonomy", "03_wd" = "Wood density", "04_height" = "Height",
-  "05_agb_stem" = "Stem biomass", "07_quad" = "Plots and quadrats",
-  "08_agb_mc" = "Uncertainty", "09_stem_summ" = "Stem summaries",
-  "10_quad_summ" = "Quadrat summaries", "11_brm" = "Data products",
-  "12_report" = "Report")
+app_step_labels <- c("fmt" = "Check the data", "05_record_fil" = "Stem selection",
+  "01_taxa" = "Taxonomy", "02_wd" = "Wood density", "03_height" = "Height",
+  "04_agb_stem" = "Stem biomass", "06_quad" = "Plots and quadrats",
+  "07_agb_mc" = "Uncertainty", "08_stem_summ" = "Stem summaries",
+  "09_quad_summ" = "Quadrat summaries", "10_brm" = "Data products",
+  "11_report" = "Report")
 
 #' Names for the user of the steps from one step to another, in the order run
 appStepNames <- function(from, to, order = app_step_order, labels = app_step_labels) {
@@ -993,7 +1008,7 @@ appStepFrom <- function(p, p_done, step_done, step_order) {
 #' @param x data frame, read from an uploaded file
 #' @param cols column spec table, e.g. ./templates/stem_cols.csv
 #' @param optional columns which the format script can fill in, see 
-#'     ./app/01_fmt.R
+#'     ./app/fmt.R
 #'
 #' @return list with the columns which are `missing`, `extra`, and columns
 #'     which are missing but can be filled in, `filled`
@@ -1008,9 +1023,9 @@ appColReport <- function(x, cols, optional = character(0)) {
 
 #' Processing steps, in the order they are run, as `step_order` in ./run.R
 #'
-app_step_order <- c("01_fmt", "06_record_fil", "02_taxa", "03_wd", "04_height",
-  "05_agb_stem", "07_quad", "08_agb_mc", "09_stem_summ", "10_quad_summ", 
-  "11_brm", "12_report")
+app_step_order <- c("fmt", "05_record_fil", "01_taxa", "02_wd", "03_height",
+  "04_agb_stem", "06_quad", "07_agb_mc", "08_stem_summ", "09_quad_summ", 
+  "10_brm", "11_report")
 
 #' Last step which finished in a run, from its log
 #'
@@ -1023,7 +1038,7 @@ app_step_order <- c("01_fmt", "06_record_fil", "02_taxa", "03_wd", "04_height",
 #' @return name of the last step which finished, or NULL if none did
 #'
 appStepDone <- function(log, ok, step_order = app_step_order) {
-  started <- sub("\\.R$", "", log[grepl("^[0-9]{2}_[a-z_]+\\.R$", log)])
+  started <- sub("\\.R$", "", log[grepl("^([0-9]{2}_)?[a-z_]+\\.R$", log)])
   started <- started[started %in% step_order]
   if (length(started) == 0) {
     return(NULL)
@@ -1038,8 +1053,8 @@ appStepDone <- function(log, ok, step_order = app_step_order) {
 #' Progress of a run, from its log
 #'
 #' `runSite()` gives the name of the script of each step as it starts. Within
-#' a step, ../02_taxa.R gives the chunk of names it is matching, and
-#' ../08_agb_mc.R the chunk of trees it is simulating.
+#' a step, ../01_taxa.R gives the chunk of names it is matching, and
+#' ../07_agb_mc.R the chunk of trees it is simulating.
 #'
 #' @param log lines of the log of a run
 #' @param from,to first and last step of the run
@@ -1052,7 +1067,7 @@ appStepDone <- function(log, ok, step_order = app_step_order) {
 #'
 appRunProgress <- function(log, from, to, step_order = app_step_order) {
   steps <- step_order[seq(match(from, step_order), match(to, step_order))]
-  i_start <- grep("^[0-9]{2}_[a-z_]+\\.R$", log)
+  i_start <- grep("^([0-9]{2}_)?[a-z_]+\\.R$", log)
   i_start <- i_start[sub("\\.R$", "", log[i_start]) %in% steps]
   out <- list(i = 0L, n = length(steps), label = NULL, detail = NULL, frac = 0)
   if (length(i_start) == 0) {
@@ -1387,7 +1402,7 @@ appAllomMissing <- function(in_table, builtin = character(0), custom = character
 appOutputsExisting <- function(ver_dir) {
   d <- file.path(ver_dir, c(app_step_order, "L1", "L2", "L3", "report"))
   f <- list.files(d[dir.exists(d)], recursive = TRUE, all.files = TRUE)
-  sum(!basename(f) %in% c("wfo_cache.csv", "wfo_cache.rds"))
+  sum(!basename(f) %in% c("wfo_cache.csv", "wfo_cache_previous.csv", "wfo_cache.rds"))
 }
 
 #' Does a parameters file on disk differ from the one which would be saved?
@@ -1410,7 +1425,7 @@ appParamDiffers <- function(p_file, new) {
   !identical(rd(p_file), rd(new))
 }
 
-#' Codes of stems in the stem table, and how ../06_record_fil.R uses them
+#' Codes of stems in the stem table, and how ../05_record_fil.R uses them
 #'
 #' A stem has one or more codes, written together, e.g. "AS" or "ASB", see
 #' ../templates/stem_codes.csv

@@ -3,7 +3,7 @@
 
 # The pipeline is run with the example data of the worked example,
 # ./vignettes/worked_example/data-raw/data/, one 25 ha plot with 5000 stems,
-# and the format script ./tests/fixture/site_config/Site1/2024/01_fmt.R. Outputs
+# and the format script ./tests/fixture/site_config/Site1/2024/fmt.R. Outputs
 # are written to a temporary directory. The run takes about one minute
 
 library(testthat)
@@ -24,7 +24,7 @@ test_that("steps read files which are defined", {
 
   expect_setequal(names(inputs), step_order)
   expect_true(all(unlist(inputs) %in% names(files)))
-  expect_true(all(file.exists(paste0("./", setdiff(step_order, "01_fmt"), ".R"))))
+  expect_true(all(file.exists(paste0("./", setdiff(step_order, "fmt"), ".R"))))
 
   # Each file is written by a step which runs before the steps which read it
   for (s in step_order) {
@@ -34,20 +34,20 @@ test_that("steps read files which are defined", {
   }
 
   # Objects read only with some methods
-  expect_true("plot_cent" %in% inputs[["08_agb_mc"]])
-  expect_false("height_mod" %in% inputs[["08_agb_mc"]])
+  expect_true("plot_cent" %in% inputs[["07_agb_mc"]])
+  expect_false("height_mod" %in% inputs[["07_agb_mc"]])
   expect_true("height_mod" %in% 
-    stepInputs(list(height_method = "field", diam_error = "none"))[["08_agb_mc"]])
+    stepInputs(list(height_method = "field", diam_error = "none"))[["07_agb_mc"]])
 })
 
 test_that("cleanOutputs() only empties the directories written by the pipeline", {
   d <- tempfile("clean_")
-  for (i in c("01_fmt", "02_taxa", "L1", "report/sub", "L0", "v0-1/01_fmt")) {
+  for (i in c("fmt", "01_taxa", "L1", "report/sub", "L0", "v0-1/fmt")) {
     dir.create(file.path(d, i), recursive = TRUE)
   }
-  keep <- file.path(d, c("notes.txt", "L0/stem.csv", "v0-1/01_fmt/stem.csv", 
-    "02_taxa/wfo_cache.csv"))
-  gone <- file.path(d, c("01_fmt/stem.csv", "02_taxa/taxa.csv", "L1/a_stem.csv", 
+  keep <- file.path(d, c("notes.txt", "L0/stem.csv", "v0-1/fmt/stem.csv", 
+    "01_taxa/wfo_cache.csv", "01_taxa/wfo_cache_previous.csv"))
+  gone <- file.path(d, c("fmt/stem.csv", "01_taxa/taxa.csv", "L1/a_stem.csv", 
     "report/sub/fig.png"))
   for (i in c(keep, gone)) {
     writeLines("a", i)
@@ -65,8 +65,8 @@ test_that("runSite() checks its arguments", {
   p <- tempfile(fileext = ".yaml")
   writeLines("site_id: Site1", p)
   expect_error(runSite(p, from = "nonsense"), "should be one of")
-  expect_error(runSite(p, from = "08_agb_mc", to = "02_taxa"), "is after")
-  expect_error(runSite(p, clean = TRUE, from = "08_agb_mc"), "clean")
+  expect_error(runSite(p, from = "07_agb_mc", to = "01_taxa"), "is after")
+  expect_error(runSite(p, clean = TRUE, from = "07_agb_mc"), "clean")
   expect_error(runSite(p), "Missing parameters")
 })
 
@@ -91,7 +91,7 @@ fixtureSite <- function(dir) {
     file.path(data_dir, paste0(c("stem", "plot", "pt", "hd", "wd", "subplot"), ".csv")),
     file.path(dir, "L0", "v1"))
   file.copy(file.path(data_dir, "wfo_cache.csv"), file.path(dir, "L0"))
-  file.copy("./tests/fixture/site_config/Site1/2024/01_fmt.R", acq_dir)
+  file.copy("./tests/fixture/site_config/Site1/2024/fmt.R", acq_dir)
 
   param <- yaml::read_yaml("./tests/fixture/site_config/Site1/2024/v1/param.yaml")
   param$out_dir <- file.path(dir, "out")
@@ -100,6 +100,44 @@ fixtureSite <- function(dir) {
   yaml::write_yaml(param, p_file)
   p_file
 }
+
+test_that("the WFO cache is kept with the outputs, and can start from one with the raw data", {
+  d <- tempfile("wfo_")
+  on.exit(unlink(d, recursive = TRUE), add = TRUE)
+  dir.create(file.path(d, "L0", "v1"), recursive = TRUE)
+  wfo_ex <- "./vignettes/worked_example/data-raw/data/wfo_cache.csv"
+  func <- new.env(parent = globalenv())
+  source("./func.R", local = func)
+  e <- list2env(list(param = list(raw_dir = file.path(d, "L0", "v1")), 
+    ver_dir = file.path(d, "out"), acq_dir = file.path(d, "acq"),
+    wfoCacheRead = func$wfoCacheRead, wfoCacheWrite = func$wfoCacheWrite))
+  wfo_out <- file.path(d, "out", "01_taxa", "wfo_cache.csv")
+
+  # No cache anywhere: nothing is written with the raw data
+  expect_equal(suppressMessages(wfoCacheLoad(e)), wfo_out)
+  expect_length(list.files(file.path(d, "L0"), recursive = TRUE), 0)
+  unlink(file.path(d, "out"), recursive = TRUE)
+
+  # A cache in the directory containing `raw_dir` is copied, `raw_dir` first
+  file.copy(wfo_ex, file.path(d, "L0"))
+  writeLines(readLines(wfo_ex)[1:3], file.path(d, "L0", "v1", "wfo_cache.csv"))
+  expect_equal(suppressMessages(wfoCacheLoad(e)), wfo_out)
+  expect_equal(readLines(wfo_out), readLines(wfo_ex)[1:3])
+
+  # A cache in the outputs is not replaced
+  file.copy(wfo_ex, wfo_out, overwrite = TRUE)
+  suppressMessages(wfoCacheLoad(e))
+  expect_equal(unname(tools::md5sum(wfo_out)), unname(tools::md5sum(wfo_ex)))
+
+  # Matching afresh keeps the previous cache with the outputs
+  old <- options(inv.wfo_fresh = TRUE)
+  suppressMessages(wfoCacheLoad(e))
+  options(old)
+  expect_equal(unname(tools::md5sum(file.path(d, "out", "01_taxa", "wfo_cache_previous.csv"))), 
+    unname(tools::md5sum(wfo_ex)))
+  expect_setequal(list.files(file.path(d, "L0"), recursive = TRUE), 
+    c("wfo_cache.csv", "v1/wfo_cache.csv"))
+})
 
 test_that("pipeline runs from end to end on the example site", {
   skip_if_not(file.exists("./dat/BIOMASS/cache/E.bil"), 
@@ -111,7 +149,15 @@ test_that("pipeline runs from end to end on the example site", {
   p_file <- fixtureSite(dir)
 
   global_before <- ls(globalenv())
+  raw_before <- tools::md5sum(list.files(file.path(dir, "L0"), recursive = TRUE, 
+    full.names = TRUE))
   run <- suppressWarnings(suppressMessages(runSite(p_file, clean = TRUE)))
+
+  # The WFO cache is kept with the outputs, starting from the one supplied 
+  # with the raw data. Nothing is written with the raw data
+  expect_true(file.exists(file.path(dir, "out", "01_taxa", "wfo_cache.csv")))
+  expect_equal(tools::md5sum(list.files(file.path(dir, "L0"), recursive = TRUE, 
+    full.names = TRUE)), raw_before)
 
   # Nothing is written to the global environment, and options are restored
   expect_setequal(ls(globalenv()), global_before)
@@ -147,8 +193,8 @@ test_that("pipeline runs from end to end on the example site", {
   expect_equal(root_crate$version, "v1")
 
   # The datasets are copied to the directories of official uploads, which
-  # have a level for the software version, see ./export.R
-  source("./export.R", local = TRUE)
+  # have a level for the software version, see ./zz_export.R
+  source("./zz_export.R", local = TRUE)
   up <- suppressMessages(exportSite(p_file, dest = file.path(dir, "upload")))
   up_dir <- file.path(dir, "upload", "Site1", "INV", "2024", "v1", 
     gsub("\\.", "-", run$param$software_version))
@@ -174,25 +220,25 @@ test_that("pipeline runs from end to end on the example site", {
   # among versions of packages
   expect_equal(mean(l3$AGBD_stand_estimate), 92.37, tolerance = 0.01)
 
-  # Stem selection is made once, by ./06_record_fil.R, and all stems used to
+  # Stem selection is made once, by ./05_record_fil.R, and all stems used to
   # estimate AGB density have an AGB estimate
-  record_agbd <- readLines(file.path(run$ver_dir, "06_record_fil", "record_agbd.txt"))
-  record_fil <- readLines(file.path(run$ver_dir, "06_record_fil", "record_fil.txt"))
+  record_agbd <- readLines(file.path(run$ver_dir, "05_record_fil", "record_agbd.txt"))
+  record_fil <- readLines(file.path(run$ver_dir, "05_record_fil", "record_fil.txt"))
   expect_true(all(record_agbd %in% record_fil))
-  stem_agb <- read.csv(file.path(run$ver_dir, "05_agb_stem", "stem_agb.csv"))
+  stem_agb <- read.csv(file.path(run$ver_dir, "04_agb_stem", "stem_agb.csv"))
   expect_false(anyNA(stem_agb$agb_Mg[stem_agb$record_id %in% record_agbd]))
 
   # Later steps can be repeated from the outputs of earlier steps
-  run2 <- suppressWarnings(suppressMessages(runSite(p_file, from = "09_stem_summ")))
+  run2 <- suppressWarnings(suppressMessages(runSite(p_file, from = "08_stem_summ")))
   expect_equal(names(run2$step_time), 
-    c("09_stem_summ", "10_quad_summ", "11_brm", "12_report"))
+    c("08_stem_summ", "09_quad_summ", "10_brm", "11_report"))
   l3_2 <- sf::st_read(l3_file, quiet = TRUE)
   expect_equal(l3_2$AGBD_stand_estimate, l3$AGBD_stand_estimate)
 
   # A step fails with a message if the files it reads are missing
-  unlink(file.path(run$ver_dir, "08_agb_mc", "quad_agb.csv"))
+  unlink(file.path(run$ver_dir, "07_agb_mc", "quad_agb.csv"))
   expect_error(suppressWarnings(suppressMessages(
-    runSite(p_file, from = "10_quad_summ"))), "quad_agb")
+    runSite(p_file, from = "09_quad_summ"))), "quad_agb")
 })
 
 setwd(old_wd)

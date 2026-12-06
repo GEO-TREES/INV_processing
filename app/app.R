@@ -150,21 +150,21 @@ app_software_version <- yaml::read_yaml("./version.yaml")$software_version
 # prefix, and tables by their path in the directory of outputs
 app_pages <- list(
   data = list(title = "Data"),
-  site = list(title = "Site and acquisition", step = "01_fmt",
-    tables = c("01_fmt/plot.csv")),
-  stems = list(title = "Stem selection", step = "06_record_fil",
-    figs = "^06_", tables = c("06_record_fil/record_status.csv")),
-  taxa = list(title = "Taxonomy", step = "02_taxa",
-    tables = c("02_taxa/taxa_outcome.csv", "report/taxa_review.csv")),
-  wd = list(title = "Wood density", step = "03_wd", figs = "^03_"),
-  height = list(title = "Height", step = "04_height",
-    figs = "^04_", tables = c("04_height/height_mod_comp.csv")),
-  agb = list(title = "Biomass allometry", step = "05_agb_stem", figs = "^05_"),
-  quad = list(title = "Plots and quadrats", step = "07_quad",
-    figs = "^07_", tables = c("07_quad/plot_poly_check.csv", "report/stem_outside.csv")),
-  mc = list(title = "Uncertainty", step = "08_agb_mc",
-    figs = "^08_", tables = c("08_agb_mc/plot_agb.csv", "08_agb_mc/diam_error.csv")),
-  run = list(title = "Review and run", step = "12_report"),
+  site = list(title = "Site and acquisition", step = "fmt",
+    tables = c("fmt/plot.csv")),
+  stems = list(title = "Stem selection", step = "05_record_fil",
+    figs = "^05_", tables = c("05_record_fil/record_status.csv")),
+  taxa = list(title = "Taxonomy", step = "01_taxa",
+    tables = c("01_taxa/taxa_outcome.csv", "report/taxa_review.csv")),
+  wd = list(title = "Wood density", step = "02_wd", figs = "^02_"),
+  height = list(title = "Height", step = "03_height",
+    figs = "^03_", tables = c("03_height/height_mod_comp.csv")),
+  agb = list(title = "Biomass allometry", step = "04_agb_stem", figs = "^04_"),
+  quad = list(title = "Plots and quadrats", step = "06_quad",
+    figs = "^06_", tables = c("06_quad/plot_poly_check.csv", "report/stem_outside.csv")),
+  mc = list(title = "Uncertainty", step = "07_agb_mc",
+    figs = "^07_", tables = c("07_agb_mc/plot_agb.csv", "07_agb_mc/diam_error.csv")),
+  run = list(title = "Review and run", step = "11_report"),
   results = list(title = "Results"))
 
 # Inputs which set parameters, and their type, used to read their values
@@ -972,7 +972,7 @@ server <- function(input, output, session) {
     ver_dir <- p$out_dir
     c(d, list(indir = p$raw_dir, ver_dir = ver_dir,
       report_dir = file.path(ver_dir, "report"),
-      fmt = file.path(d$acq_dir, "01_fmt.R")))
+      fmt = file.path(d$acq_dir, "fmt.R")))
   })
 
   # Directories follow the IDs, unless the user has typed other directories
@@ -1582,7 +1582,7 @@ server <- function(input, output, session) {
     div(class = "tab-status text-success mt-2", "Tables formatted from raw tables are ",
       "listed below. The raw tables, the mapping and the flags of the checks are saved ",
       "in the raw data directory, and the tables are formatted from them each time the ",
-      "data are processed, into the folder ", code("01_fmt"), " of the outputs.")
+      "data are processed, into the folder ", code("fmt"), " of the outputs.")
   })
 
   observeEvent(input$example, {
@@ -1700,13 +1700,14 @@ server <- function(input, output, session) {
       return(NA)
     }
     dir.create(d$indir, showWarnings = FALSE, recursive = TRUE)
-    # The example data come with their matches to World Flora Online, kept
-    # with the raw data as the cache of the acquisition, see ../02_taxa.R
-    wfo <- appWfoPath(d$indir)
+    # The example data come with their matches to World Flora Online, which
+    # start the cache of the run, kept with its outputs, see ../01_taxa.R
+    wfo <- appWfoPath(d$indir, d$ver_dir, seed = TRUE)
     # A cache without matches, e.g. left by a run without an internet
     # connection, is replaced
     wfo_empty <- !file.exists(wfo) || sum(nzchar(trimws(readLines(wfo, n = 5, warn = FALSE)))) < 2
     if (isTRUE(rv$example) && wfo_empty && file.exists(app_example_wfo)) {
+      dir.create(dirname(wfo), showWarnings = FALSE, recursive = TRUE)
       file.copy(app_example_wfo, wfo, overwrite = TRUE)
     }
     if (length(c(gone, stale)) > 0) {
@@ -1745,7 +1746,7 @@ server <- function(input, output, session) {
       f <- tableFile("stem")
       return(if (is.null(f)) NULL else f$path)
     }
-    f <- if (!is.null(d)) file.path(d$ver_dir, "01_fmt", "stem.csv")
+    f <- if (!is.null(d)) file.path(d$ver_dir, "fmt", "stem.csv")
     if (!is.null(f) && file.exists(f)) f else NULL
   }
 
@@ -1897,7 +1898,7 @@ server <- function(input, output, session) {
     f <- if (uploadMode() == "app") {
       tableFile(i)$path
     } else if (!is.null(d)) {
-      file.path(d$ver_dir, "01_fmt", app_tables[[i]]$out)
+      file.path(d$ver_dir, "fmt", app_tables[[i]]$out)
     }
     if (is.null(f) || !file.exists(f)) {
       return(NULL)
@@ -2142,7 +2143,7 @@ server <- function(input, output, session) {
 
   note <- function(...) div(class = "alert alert-warning py-2", ...)
   # Names to match, and how many are already matched in the cache of the
-  # acquisition, see ../02_taxa.R
+  # acquisition, see ../01_taxa.R
   output$taxa_note <- renderUI({
     rv$data_tick
     rv$res_tick
@@ -2152,12 +2153,12 @@ server <- function(input, output, session) {
       y <- if (!is.null(x)) trimws(x$taxon_name)
       y[!is.na(y) & nzchar(y)]
     }
-    # As written, as ../02_taxa.R takes them, see also `taxonNames()`
+    # As written, as ../01_taxa.R takes them, see also `taxonNames()`
     n <- unique(c(names_of("stem"), names_of("height"), names_of("wd")))
     if (length(n) == 0) {
       return(hint("Upload the tables on the Data page to see the names to match."))
     }
-    wfo <- if (!is.null(d)) appWfoPath(d$indir)
+    wfo <- if (!is.null(d)) appWfoPath(d$indir, d$ver_dir)
     cached <- if (!is.null(wfo) && file.exists(wfo)) {
       tryCatch(nrow(utils::read.csv(wfo)), error = function(e) 0)
     } else {
@@ -2270,7 +2271,7 @@ server <- function(input, output, session) {
 
   wfoPath <- function() {
     d <- dirs()
-    if (is.null(d)) NULL else appWfoPath(d$indir)
+    if (is.null(d)) NULL else appWfoPath(d$indir, d$ver_dir, seed = TRUE)
   }
   taxaUn <- reactive({
     rv$res_tick
@@ -2396,8 +2397,8 @@ server <- function(input, output, session) {
     rv$taxa_cand <- NULL
     # The step is run again with the choice
     if (!is.null(rv$step_done) &&
-      match(rv$step_done, app_step_order) >= match("02_taxa", app_step_order)) {
-      rv$step_done <- app_step_order[match("02_taxa", app_step_order) - 1]
+      match(rv$step_done, app_step_order) >= match("01_taxa", app_step_order)) {
+      rv$step_done <- app_step_order[match("01_taxa", app_step_order) - 1]
     }
     showNotification(paste0("Saved for \"", x$name, "\"."), type = "message")
   })
@@ -2415,7 +2416,7 @@ server <- function(input, output, session) {
         actionLink(paste0("taxa_undo_", match(k, names(ch))), "undo", class = "ms-2")))),
       actionButton("taxa_rerun", "Match taxonomic names again", class = "btn-primary"))
   })
-  observeEvent(input$taxa_rerun, startRun("02_taxa", "taxa"))
+  observeEvent(input$taxa_rerun, startRun("01_taxa", "taxa"))
   lapply(seq_len(50), function(j) {
     observeEvent(input[[paste0("taxa_undo_", j)]], {
       ch <- isolate(taxaChosen())
@@ -2435,7 +2436,7 @@ server <- function(input, output, session) {
   })
   outputOptions(output, "has_taxon", suspendWhenHidden = FALSE)
   # Names of the tables, and whether the taxonomy table resolves each one,
-  # as ../02_taxa.R does
+  # as ../01_taxa.R does
   taxonNames <- reactive({
     n <- unique(unlist(lapply(c("stem", "height", "wd"), function(i) {
       trimws(as.character(pvTable(i)$taxon_name))
@@ -2948,14 +2949,14 @@ server <- function(input, output, session) {
     # quadrat step simulates quadrat areas, as many as the simulations of AGB,
     # so it is run again too
     if (!identical(nsim, rv$nsim_done) && !is.null(rv$step_done) &&
-      match(rv$step_done, app_step_order) >= match("07_quad", app_step_order)) {
-      from <- app_step_order[min(match(from, app_step_order), match("07_quad", app_step_order))]
+      match(rv$step_done, app_step_order) >= match("06_quad", app_step_order)) {
+      from <- app_step_order[min(match(from, app_step_order), match("06_quad", app_step_order))]
     }
     # Without the names matched before, every name is matched again, once:
     # later runs use the matches and choices made since, until the box is
     # ticked and unticked again
     offline <- identical(input$wfo_mode, "offline") || is.function(getOption("inv.wfo_mock"))
-    taxa_i <- match("02_taxa", app_step_order)
+    taxa_i <- match("01_taxa", app_step_order)
     fresh <- identical(input$wfo_mode, "fresh") && !isTRUE(rv$wfo_fresh_done) &&
       match(to, app_step_order) >= taxa_i
     if (fresh && !offline && identical(rv$wfo$state, "down")) {
@@ -3027,7 +3028,7 @@ server <- function(input, output, session) {
       rv$step_done <- if (!is.null(done)) done else
         if (before >= 1) app_step_order[before] else NULL
       rv$taxa_ran <- !is.null(rv$step_done) &&
-        match(rv$step_done, app_step_order) >= match("02_taxa", app_step_order)
+        match(rv$step_done, app_step_order) >= match("01_taxa", app_step_order)
       rv$p_done <- run$p
       rv$nsim_done <- run$nsim
       rv$full_done <- ok && run$full
@@ -3059,7 +3060,7 @@ server <- function(input, output, session) {
   lapply(setdiff(names(app_pages), c("data", "run", "results")), function(id) {
     observeEvent(input[[paste0("go_", id)]], startRun(app_pages[[id]]$step, id))
   })
-  observeEvent(input$go_run, startRun("12_report", "run", full = TRUE))
+  observeEvent(input$go_run, startRun("11_report", "run", full = TRUE))
   saveOnly <- function(replace = FALSE) {
     s <- saveAll(list(save = TRUE), replace)
     if (!is.null(s)) {
@@ -3116,7 +3117,7 @@ server <- function(input, output, session) {
       error = div(class = "text-danger", "✗ The run stopped with an error, see the run log"))
   })
   lastStep <- reactive({
-    s <- sub("\\.R$", "", rv$log[grepl("^[0-9]{2}_[a-z_]+\\.R$", rv$log)])
+    s <- sub("\\.R$", "", rv$log[grepl("^([0-9]{2}_)?[a-z_]+\\.R$", rv$log)])
     if (length(s) == 0) "Starting" else appStepNames(s[length(s)], s[length(s)])
   })
 
@@ -3209,7 +3210,7 @@ server <- function(input, output, session) {
       figs <- figs[grepl("\\.png$", figs)]
       card(card_header("Results of this step"),
         lapply(pg$tables, function(i) tableUI(file.path(d$ver_dir, i))),
-        if (id == "wd") wdLevelUI(file.path(d$ver_dir, "03_wd", "stem_wd.csv")),
+        if (id == "wd") wdLevelUI(file.path(d$ver_dir, "02_wd", "stem_wd.csv")),
         if (id %in% names(app_stem_points_lab)) ptUI(id),
         lapply(figs, function(f) tagList(
           tags$img(class = "res-fig", src = figSrc(f)),
@@ -3286,7 +3287,7 @@ server <- function(input, output, session) {
       navset_card_tab(
         nav_panel("Site summary", tableUI(file.path(d$report_dir, "site_summary.csv"), 200)),
         nav_panel("Plots", tableUI(file.path(d$report_dir, "plot_summary.csv"), 200),
-          tableUI(file.path(d$ver_dir, "08_agb_mc/plot_agb.csv"), 200)),
+          tableUI(file.path(d$ver_dir, "07_agb_mc/plot_agb.csv"), 200)),
         nav_panel("Figures", if (!is.null(figs)) lapply(seq_len(nrow(figs)), function(i) {
           f <- file.path(d$report_dir, figs$file[i])
           if (file.exists(f)) tagList(tags$img(class = "res-fig", src = figSrc(f)),

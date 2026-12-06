@@ -8,8 +8,8 @@
 # as the taper models were fitted to stems measured above buttresses. Palms
 # keep the measured diameter, as they don't taper like buttressed trees.
 # Stems without a POM were measured at the default POM of the plot. The
-# corrected diameter is used to estimate height, and AGB in ./05_agb_stem.R
-# and ./08_agb_mc.R, see `taperDiam()` in ./func.R. Diameter thresholds use
+# corrected diameter is used to estimate height, and AGB in ./04_agb_stem.R
+# and ./07_agb_mc.R, see `taperDiam()` in ./func.R. Diameter thresholds use
 # the measured diameter
 if (param$taper_method != "none") {
   hom <- coalesce(stem$pom_m,
@@ -93,7 +93,7 @@ if (param$height_method == "regional") {
   if (n_height_ok < 15) {
     stop("`height_method` is \"field\", but there are ",
       if (is.null(height)) {
-        "no height measurements: ./01_fmt.R of the acquisition does not write height.csv"
+        "no height measurements: ./fmt.R of the acquisition does not write height.csv"
       } else {
         paste0("only ", n_height_ok, " height measurements with a diameter, ",
           "at least 15 are needed")
@@ -124,12 +124,12 @@ if (param$height_method == "regional") {
 
   # Fit best height diameter model, as a Bayesian model with brms, see
   # `heightBayes()` in ./func.R, so that the uncertainty in its parameters is
-  # propagated to AGB in ./08_agb_mc.R, as well as its residual error. A
+  # propagated to AGB in ./07_agb_mc.R, as well as its residual error. A
   # model fitted by least squares would only propagate its residual error.
   # BIOMASS::modelHD() always compares models by least squares, so the form
   # of the model is chosen from the least-squares fits above. The Bayesian
   # model needs at least as many posterior draws as there are simulations in
-  # ./08_agb_mc.R.
+  # ./07_agb_mc.R.
   #
   # The parameters of some forms of model, mostly Weibull and
   # Michaelis-Menten, can be poorly identified, so that the Bayesian model
@@ -235,7 +235,7 @@ msgTable(height_summ, paste0("Predicted stem height (", param$height_method,
   " height-diameter model):"))
 
 # Figure of stem height against diameter, for stems used to estimate AGB
-# density, `record_agbd`, see ./06_record_fil.R. Measured heights are from the
+# density, `record_agbd`, see ./05_record_fil.R. Measured heights are from the
 # height table, or from the stem table if there is no height table. 
 # Predicted heights are drawn on top of measured heights
 height_pred_fig <- filter(height_check, as.character(record_id) %in% record_agbd)
@@ -272,4 +272,4 @@ p_height <- p_height +
     x = "Diameter (cm)", 
     y = "Height (m)") +
   themeFig()
-saveFig(p_height, file.path(report_dir, "04_height_diam.png"), width = 8, height = 6)
+saveFig(p_height, file.path(report_dir, "03_height_diam.png"), width = 8, height = 6)

@@ -1090,7 +1090,7 @@ rawServer <- function(id, onDone, onBack, cols = NULL) {
         rawHint("\"Use these tables\" passes them to the Data page, as if they had been",
           "uploaded there. When the data are saved, the raw tables, the mapping and the",
           "flags are saved in the raw data directory, and the tables are formatted from",
-          "them each time the data are processed, into the folder", code("01_fmt"),
+          "them each time the data are processed, into the folder", code("fmt"),
           "of the outputs."))
     })
     output$download <- downloadHandler(

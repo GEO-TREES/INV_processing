@@ -134,7 +134,7 @@ We provide various functions to help create valid GEO-TREES L0 data products:
 * `valCheck()` runs a series of simple logical checks on the different GEO-TREES Tree Inventory L0 data objects. 
 
 You can see various examples of R scripts used to transform raw field data into
-L0 data in `./site_config/<SITE NAME>/<ACQUISITION ID>/01_fmt.R`.
+L0 data in `./site_config/<SITE NAME>/<ACQUISITION ID>/fmt.R`.
 
 Raw tables can also be formatted without writing a script, on the pages
 "Format raw data" of the Shiny app in `./app/`: the columns of the raw tables
@@ -269,13 +269,13 @@ param_name_vec <- c(
 # file names its underscores are hyphens, as underscores separate the parts
 # of a file name
 # `quad_origin` is the alignment of the quadrat grid in each plot, see
-# ./07_quad.R: "centre" (default), "corner", or an offset [x, y] in metres
+# ./06_quad.R: "centre" (default), "corner", or an offset [x, y] in metres
 # from the origin corner of each plot
 # `taxon_method` is what is done with names resolved in the optional taxon 
-# table, see ./02_taxa.R: "wfo" (default), they are matched to World Flora
+# table, see ./01_taxa.R: "wfo" (default), they are matched to World Flora
 # Online, or "table", they are used as they are in the table
 # `missing_diam_method` is how live stems without a diameter measurement are
-# treated, see ./06_record_fil.R and ./08_agb_mc.R: "exclude" (default) or 
+# treated, see ./05_record_fil.R and ./07_agb_mc.R: "exclude" (default) or 
 # "impute"
 # `taper_method` is the correction of diameters measured away from 1.3 m to
 # their equivalent at 1.3 m, see `taperB()` in ./func.R: "none" (default),
@@ -289,7 +289,7 @@ param_name_vec <- c(
 # in the stem table, see `agb_allometries` in ./func.R: false (default) or
 # true
 # `corner_error` is the error of the GNSS coordinates of plot corners, which
-# is propagated to quadrat area, see ./07_quad.R: "none" (default), 
+# is propagated to quadrat area, see ./06_quad.R: "none" (default), 
 # "residual", estimated from the fit of the plot polygons, "rms", estimated
 # for each plot from the RMS errors reported by the GNSS receiver, or a 
 # standard deviation in m
@@ -304,7 +304,7 @@ param_name_vec <- c(
 # `height_custom` is the height-diameter model used if `height_method` is
 # "custom", see `heightCustom()` in ./func.R
 # `crown_method` is whether quadrat AGB density is also estimated with tree
-# AGB spread over crowns, see ./08_agb_mc.R: "none" (default) or "custom"
+# AGB spread over crowns, see ./07_agb_mc.R: "none" (default) or "custom"
 # `crown_custom` is the crown area allometry used if `crown_method` is
 # "custom", an equation or a model fitted with brms, see `crownCustom()` in
 # ./func.R
@@ -586,7 +586,7 @@ GEO-TREES data products are organised in a strict directory hierarchy:
 * PRODUCTVERSION - Name of the version of the data product, `product_version` in `param.yaml`, e.g. "v1". Each version is made with its own set of parameters.
 * SOFTWAREVERSION - Version of the code used to produce the data product, normally a GitHub release version, read from `version.yaml`.
 
-This is the hierarchy of official GEO-TREES data uploads. On your own computer, the processing workflow writes the L1, L2 and L3 datasets to `out_dir`, without a directory for the SOFTWAREVERSION, so that a run with a new version of the code replaces the outputs of the same PRODUCTVERSION. `export.R` copies the datasets of a run to the directories of the hierarchy, ready to upload, e.g. `Rscript export.R ./site_config/PanamaCanal/2025-01-01/v2/param.yaml`.
+This is the hierarchy of official GEO-TREES data uploads. On your own computer, the processing workflow writes the L1, L2 and L3 datasets to `out_dir`, without a directory for the SOFTWAREVERSION, so that a run with a new version of the code replaces the outputs of the same PRODUCTVERSION. `zz_export.R` copies the datasets of a run to the directories of the hierarchy, ready to upload, e.g. `Rscript zz_export.R ./site_config/PanamaCanal/2025-01-01/v2/param.yaml`.
 
 Not all data products must utilise all levels of the directory hierarchy, and
 certain products may include additional levels where specified, but the order
@@ -845,7 +845,7 @@ L0$stem[xy_na, c("x_rel_m", "y_rel_m")] <- NA
 
 ## Correct taxonomy 
 
-`02_taxa.R`
+`01_taxa.R`
 
 Here we combine all the taxonomic names recorded across all the L0 data
 objects, then use the `BIOMASS::correctTaxo()` function to query the 
@@ -894,10 +894,11 @@ higher-order taxonomic rank such as just the genus or family. Some examples of v
 If `useCache = TRUE`, `correctTaxo()` creates a cache object containing
 previously queried taxonomic names, including the choices made during
 interactive matching. In the automated workflow this cache is saved with the
-raw data, to `wfo_cache.csv` in the directory containing `raw_dir`, e.g.
-`./dat/sites/<SITE>/INV/<ACQUISITION>/L0/wfo_cache.csv`, a table with one row
-per submitted name, see `wfoCacheWrite()`. It is shared by all
-versions of the raw data and of the outputs of an acquisition, as a record of the choices made. Names are matched in chunks, and the cache is saved after
+outputs, to `01_taxa/wfo_cache.csv` in `out_dir`, a table with one row
+per submitted name, see `wfoCacheWrite()`, as a record of the choices made. 
+Nothing is written with the raw data. An output directory without a cache 
+starts from a `wfo_cache.csv` supplied with the raw data, if there is one, in 
+`raw_dir` or in the directory containing it, see `wfoCacheLoad()` in `run.R`. Names are matched in chunks, and the cache is saved after
 each chunk, so choices are kept if interactive matching is interrupted. Names
 which could not be matched in a batch run are not saved, so they are offered
 again in the next interactive run.
@@ -945,7 +946,7 @@ taxon_tab <- !is.na(taxon_res$name)
 taxon_submit <- ifelse(taxon_tab, taxon_res$name, taxon_vec)
 taxon_wfo <- !(taxon_tab & param$taxon_method == "table")
 
-# Load WFO cache from previous processing
+# Load the WFO cache supplied with the example data
 wfoCacheRead(file.path(indir, "wfo_cache.csv"))
 
 # Prompt the user only in interactive sessions
@@ -956,7 +957,8 @@ taxa_interactive <- interactive() && !isTRUE(getOption("inv.batch"))
 taxa_api <- !isTRUE(getOption("inv.offline"))
 
 # Match names in chunks, saving the cache after each chunk
-# In the vignette the cache is saved to a temporary file
+# In the automated workflow the cache is saved with the outputs. In the 
+# vignette it is saved to a temporary file
 wfo_path <- file.path(tempdir(), "wfo_cache.csv")
 chunk_size <- 25
 taxon_match <- sort(unique(taxon_submit[taxon_wfo]))
@@ -1083,7 +1085,7 @@ kable(head(taxa_review, 10))
 We also summarise the outcome of name matching by the number of stems
 affected, to check whether names which could not be matched affect many
 stems. In the automated workflow this table is written to
-`02_taxa/taxa_outcome.csv`, and used in the site report.
+`01_taxa/taxa_outcome.csv`, and used in the site report.
 
 ```{r}
 #| tab-cap: "Outcome of taxonomic name matching, by number of names and stems."
@@ -1108,7 +1110,7 @@ kable(taxa_outcome)
 
 ## Estimate stem wood density
 
-`03_wd.R`
+`02_wd.R`
 
 Here we estimate the wood density of each stem measurement using the
 `BIOMASS::getWoodDensity()` function, which uses taxonomic names to extract
@@ -1312,7 +1314,7 @@ wdLevelPlot(wd_fig$meanWD, wd_fig$level) +
 
 ## Estimate stem height
 
-`04_height.R`
+`03_height.R`
 
 Here we estimate the height of each stem measurement. Height estimates are
 required for most stem AGB allometries.
@@ -1642,7 +1644,7 @@ p_height +
 
 ## Estimate stem AGB 
 
-`05_agb_stem.R`
+`04_agb_stem.R`
 
 Here we estimate the above-ground woody biomass (AGB, `agb_Mg`) of each stem
 measurement using the `BIOMASS::computeAGB()` function, which returns the AGB
@@ -1904,7 +1906,7 @@ Where a local biomass allometry is available:
 
 ## Filter stem data 
 
-`06_record_fil.R`
+`05_record_fil.R`
 
 Here we filter the tree inventory data prior to estimating above-ground biomass
 density in each 50x50 m quadrat. 
@@ -2029,7 +2031,7 @@ propagated to quadrat AGBD, as in this example:
 
 ## Fit plot spatial polygons
 
-`07_quad.R`
+`06_quad.R`
 
 Here, we create spatial polygons representing the area of each plot, using
 field-measured geo-location estimates of survey points collected with GNSS
@@ -2476,7 +2478,7 @@ be close to the area defined by the relative coordinates of the plot corners.
 A large difference suggests errors in the corner coordinates.
 `grid_excl_pct` is the percentage of the plot area left out of the quadrat
 grid. In the automated workflow this table is written to
-`07_quad/plot_poly_check.csv`.
+`06_quad/plot_poly_check.csv`.
 
 ```{r}
 #| tab-cap: "Fitted plot polygons, compared to the area defined by the relative coordinates of the plot corners."
@@ -2526,7 +2528,7 @@ if (any(abs(poly_check$area_diff_pct) > 5, na.rm = TRUE)) {
     "corners by more than 5% in plots: ", 
     paste(poly_check$plot_id[abs(poly_check$area_diff_pct) > 5], collapse = ", "),
     ". Check plot corner coordinates, see ", 
-    file.path(report_dir, "07_plot_poly.png"), call. = FALSE)
+    file.path(report_dir, "06_plot_poly.png"), call. = FALSE)
 }
 
 kable(poly_check)
@@ -2767,7 +2769,7 @@ We summarise each field subplot, and each plot. `pct_in` is the percentage
 of stems with coordinates within the bounds of their subplot, and
 `pct_in_min` the lowest of any subplot in the plot. In the automated
 workflow the summary of each field subplot is written to
-`07_quad/subplot_check.csv`.
+`06_quad/subplot_check.csv`.
 
 ```{r}
 # Summarise each field subplot. Stems without coordinates are those of 
@@ -2904,7 +2906,7 @@ if (nrow(sub_fig) > 0) {
 
 ## Estimate quadrat AGBD and propagate error
 
-`08_agb_mc.R`
+`07_agb_mc.R`
 
 Here we estimate the above-ground woody biomass density (AGBD) in each 50x50 m
 quadrat, with its uncertainty. The `BIOMASS::AGBmonteCarlo()` function
@@ -3784,7 +3786,7 @@ measurement errors are not symmetric on the AGB scale.
 #| tab-cap: "Plot AGB density (Mg/ha) over the quadrat grid, from the simulations (mc), and the sum of stem AGB (stem_sum). diff_pct is the difference between them."
 # Summarise plot-level AGB density and its uncertainty, from the area-weighted
 # mean of quadrat AGB density in each simulation. This is compared to the sum
-# of stem AGB from ./05_agb_stem.R over the same area. The two should be 
+# of stem AGB from ./04_agb_stem.R over the same area. The two should be 
 # similar. Differences arise from stems excluded from quadrats, and because
 # measurement errors are not symmetric on the AGB scale
 quad_area_join <- quad_area %>%
@@ -3890,9 +3892,9 @@ quad_agb_simu %>%
 
 ## Compile GEO-TREES L1, L2, and L3 data products 
 
-`09_stem_summ.R`
-`10_quad_summ.R`
-`11_brm.R`
+`08_stem_summ.R`
+`09_quad_summ.R`
+`10_brm.R`
 
 Now we have everything needed to create the GEO-TREES L1, L2 and L3 data products.
 
@@ -4040,12 +4042,12 @@ We summarise quadrat AGB density, from error propagation and from the sum
 of stem AGB, and map it in each plot. The two estimates
 differ where trees without coordinates are placed at random, and because
 measurement errors are not symmetric on the AGB scale. In the automated
-workflow these figures are written to `report/` by `10_quad_summ.R`. It also
+workflow these figures are written to `report/` by `09_quad_summ.R`. It also
 writes versions across the whole site, for sites with several plots: maps of
 quadrat AGBD and stem AGB in longitude and latitude
-(`10_quad_agbd_map_site.png`, `10_stem_agb_map_site.png`), and quadrat AGBD
+(`09_quad_agbd_map_site.png`, `09_stem_agb_map_site.png`), and quadrat AGBD
 with its 95% interval for all quadrats of the site
-(`10_quad_agbd_interval_site.png`). With a single plot in the example these
+(`09_quad_agbd_interval_site.png`). With a single plot in the example these
 repeat the figures of each plot, so they are not shown here.
 
 ```{r}

@@ -97,10 +97,10 @@ plot_check <- plotPolygonFit(
 # point, applied to each fitted corner, so it overestimates the error of 
 # corners fitted from repeated measurements. It is propagated to quadrat area:
 # BIOMASS::divide_plot() shifts each plot corner by a random error in each
-# simulation and rebuilds the quadrats, and ./08_agb_mc.R divides the AGB of
+# simulation and rebuilds the quadrats, and ./07_agb_mc.R divides the AGB of
 # each simulation by the quadrat area of that simulation. Stems stay in their
 # quadrats, which are defined in field coordinates
-# As many simulations as ./08_agb_mc.R, see `nsim` there
+# As many simulations as ./07_agb_mc.R, see `nsim` there
 corner_nsim <- getOption("inv.nsim", 1000)
 corner_plots <- unique(as.character(plot_check$corner_coord$plot_ID))
 corner_sd <- setNames(rep(0, length(corner_plots)), corner_plots)
@@ -433,7 +433,7 @@ if (any(abs(poly_check$area_diff_pct) > 5, na.rm = TRUE)) {
     "corners by more than 5% in plots: ", 
     paste(poly_check$plot_id[abs(poly_check$area_diff_pct) > 5], collapse = ", "),
     ". Check plot corner coordinates, see ", 
-    file.path(report_dir, "07_plot_poly.png"), call. = FALSE)
+    file.path(report_dir, "06_plot_poly.png"), call. = FALSE)
 }
 
 # Figure of plot polygons, quadrats and GNSS points. Coordinates are 
@@ -502,7 +502,7 @@ p_poly <- ggplot() +
     x = "Easting (m)",
     y = "Northing (m)") +
   themeMap()
-saveFig(p_poly, file.path(report_dir, "07_plot_poly.png"), 
+saveFig(p_poly, file.path(report_dir, "06_plot_poly.png"), 
   n_panel = nrow(plot_origin))
 
 # Figure of plot locations across the site, in longitude and latitude
@@ -533,7 +533,7 @@ p_location <- ggplot() +
     x = "Longitude",
     y = "Latitude") +
   themeMap()
-saveFig(p_location, file.path(report_dir, "07_plot_location_site.png"), 
+saveFig(p_location, file.path(report_dir, "06_plot_location_site.png"), 
   width = 8, height = 7)
 
 # Figure of stem locations within the quadrat grid, in plot coordinates
@@ -618,7 +618,7 @@ if (nrow(stem_sel) > 0) {
       x = "X (m)",
       y = "Y (m)") +
     themeMap()
-  saveFig(p_stem, file.path(report_dir, "07_stem_map.png"), n_panel = n_plot_stem)
+  saveFig(p_stem, file.path(report_dir, "06_stem_map.png"), n_panel = n_plot_stem)
 }
 
 # Field subplots
@@ -626,8 +626,8 @@ if (nrow(stem_sel) > 0) {
 # stems are checked against the bounds of their field subplot. Stems outside
 # them are written to a check file, as either the coordinates or the field
 # subplot of the stem may be wrong. The bounds are also used to place trees
-# without coordinates, see ./08_agb_mc.R
-unlink(file.path(report_dir, c("stem_outside_subplot.csv", "07_subplot_map.png")))
+# without coordinates, see ./07_agb_mc.R
+unlink(file.path(report_dir, c("stem_outside_subplot.csv", "06_subplot_map.png")))
 unlink(file.path(outdir, "subplot_check.csv"))
 if (!is.null(subplot)) {
   subplot <- mutate(subplot, plot_id = as.character(plot_id))
@@ -807,7 +807,7 @@ if (!is.null(subplot)) {
         y = "Y (m)") +
       themeMap() +
       theme(aspect.ratio = 1)
-    saveFig(p_sub, file.path(report_dir, "07_subplot_map.png"), 
+    saveFig(p_sub, file.path(report_dir, "06_subplot_map.png"), 
       n_panel = n_plot_sub)
   }
 }

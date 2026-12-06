@@ -11,7 +11,7 @@
 # for the scenarios run by ./tests/test_scenarios.R.
 #
 # Taxonomic names are taken from the WFO cache of the worked example, so
-# that name matching in ./02_taxa.R does not need the WFO API.
+# that name matching in ./01_taxa.R does not need the WFO API.
 #
 # Run from the repository root.
 
@@ -593,7 +593,7 @@ simParam <- function(site_id = "SimSite", acquisition_id = "2024") {
 #' Write a simulated site to a directory, laid out as a real site
 #'
 #' Writes the L0 tables to `dir`/L0/v1/, the WFO cache of the worked example
-#' to `dir`/, the format script ./tests/sim/01_fmt.R to
+#' to `dir`/, the format script ./tests/sim/fmt.R to
 #' `dir`/site_config/<SITE>/<ACQUISITION>/, and the parameters to
 #' `dir`/site_config/<SITE>/<ACQUISITION>/v1/param.yaml. Outputs are written to
 #' `dir`/out/.
@@ -626,7 +626,7 @@ simSiteWrite <- function(sim, dir, param = list(), files = list()) {
   }
   file.copy("./vignettes/worked_example/data-raw/data/wfo_cache.csv", raw_dir,
     overwrite = TRUE)
-  file.copy("./tests/sim/01_fmt.R", acq_dir, overwrite = TRUE)
+  file.copy("./tests/sim/fmt.R", acq_dir, overwrite = TRUE)
 
   p <- simParam(site_id, acq)
   p$out_dir <- file.path(dir, "out")

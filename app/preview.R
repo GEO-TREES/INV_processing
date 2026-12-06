@@ -49,7 +49,7 @@ appEqEval <- function(formula, parameters, data) {
 
 #' How each stem record is used, from the choices of the stem selection page
 #'
-#' Follows the order of the checks of ../06_record_fil.R, without repeat
+#' Follows the order of the checks of ../05_record_fil.R, without repeat
 #' measurements of the same stem, which are only found when the step is run.
 #'
 #' @param stem formatted stem table, with `code`, `diam_cm`, `plot_id`, `growth_form`
@@ -244,7 +244,7 @@ appPreviewAgb <- function(models, height = NULL, wd = 0.6, diam_max = 150) {
 
 #' Quadrats of a plot, from its range of relative coordinates
 #'
-#' Follows the alignment of the grid in ../07_quad.R.
+#' Follows the alignment of the grid in ../06_quad.R.
 #'
 #' @param x_rng,y_rng range of the relative coordinates of the corners (m)
 #' @param quad_dim quadrat dimensions, x and y (m)
@@ -334,7 +334,7 @@ appPreviewQuad <- function(pt, quad_dim, origin = "centre", tol = 0.1, max_plots
 
 #' Plot polygons fitted to GNSS points by each polygon method
 #'
-#' Fits the plot polygons with BIOMASS::plotPolygonFit(), as ../07_quad.R, once
+#' Fits the plot polygons with BIOMASS::plotPolygonFit(), as ../06_quad.R, once
 #' for each method.
 #'
 #' @param pt plot points, with `plot_id`, `corner`, `x_rel_m`, `y_rel_m`, and
@@ -498,8 +498,8 @@ appPreviewPoly <- function(fit, method = "procrustes", max_plots = 5, show = NUL
 #' Stems of a run with the result of a step, to explore in a figure
 #'
 #' @param ver_dir directory of the outputs of the run
-#' @param what "agb", stem AGB of ../05_agb_stem.R, or "height", heights
-#'     predicted by ../04_height.R
+#' @param what "agb", stem AGB of ../04_agb_stem.R, or "height", heights
+#'     predicted by ../03_height.R
 #'
 #' @return data frame with `record_id`, `plot_id`, `tree_id`, `stem_id`,
 #'     `taxon_name`, `diam_cm` and `value`, of stems with a diameter and a
@@ -507,8 +507,8 @@ appPreviewPoly <- function(fit, method = "procrustes", max_plots = 5, show = NUL
 #'
 appStemPoints <- function(ver_dir, what = c("agb", "height")) {
   what <- match.arg(what)
-  f <- file.path(ver_dir, c("01_fmt/stem.csv", switch(what,
-    agb = "05_agb_stem/stem_agb.csv", height = "04_height/stem_height.csv")))
+  f <- file.path(ver_dir, c("fmt/stem.csv", switch(what,
+    agb = "04_agb_stem/stem_agb.csv", height = "03_height/stem_height.csv")))
   if (!all(file.exists(f))) {
     return(NULL)
   }
@@ -582,7 +582,7 @@ appPanelHeight <- function(n, row = 320) {
 
 #' Diameter measurement error estimated from repeat measurements
 #'
-#' Follows ../08_agb_mc.R, which estimates the error when the step is run:
+#' Follows ../07_agb_mc.R, which estimates the error when the step is run:
 #' pairs are made with `dupPairs()` of ../func.R and the model is fitted with
 #' BIOMASS::fitDiamError()
 #'
@@ -590,7 +590,7 @@ appPanelHeight <- function(n, row = 320) {
 #'     uploaded
 #' @param dupPairs,decDate functions of ../func.R
 #' @param n_min,n_large pairs needed to estimate the model, and to estimate 
-#'     its large errors, as in ../08_agb_mc.R
+#'     its large errors, as in ../07_agb_mc.R
 #'
 #' @return list with `pairs`, `n_used`, `excluded` (number of pairs by
 #'     reason), `fit`, the model or NULL, and `msg`, why there is no model
@@ -658,7 +658,7 @@ appDiamError <- function(stem_dup, stem, dupPairs, decDate, n_min = 30, n_large 
 }
 
 #' Figure of the differences between repeat diameter measurements, with the
-#' fitted error model, as ../08_agb_mc.R draws it
+#' fitted error model, as ../07_agb_mc.R draws it
 #'
 #' @param x value of `appDiamError()`
 #'
@@ -810,7 +810,7 @@ appInfoOutside <- function(stem, pt, max_dist = 0) {
     plots = appByPlot(id[sel][out]))
 }
 
-#' Error of GNSS points estimated as ../07_quad.R estimates it
+#' Error of GNSS points estimated as ../06_quad.R estimates it
 #'
 #' @param fit value of `appPolyFit()`
 #' @param method the polygon method
@@ -917,7 +917,7 @@ appInfoMulti <- function(stem, diam_min = 0) {
     ratio = if (any(multi)) sum(f(d_eq)) / sum(f(d[multi])) else NA_real_)
 }
 
-#' Diameters corrected for taper, as ../04_height.R corrects them
+#' Diameters corrected for taper, as ../03_height.R corrects them
 #'
 #' Before the steps are run the wood density and family of a stem are not
 #' known: `wd` is used for every stem, and palms are those with the growth 
@@ -987,7 +987,7 @@ appPreviewTaper <- function(x) {
 }
 
 #' Number of wood density estimates at each taxonomic level, after the wood
-#' density step has run, as ../03_wd.R summarises them in its messages
+#' density step has run, as ../02_wd.R summarises them in its messages
 #'
 #' @param file path of `stem_wd.csv`, written by the step
 #'

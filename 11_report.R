@@ -17,14 +17,14 @@
 #
 # Values describe the stems used to estimate AGB density, see `agbdFilter()`
 # in ./func.R, unless stated otherwise. Stem and basal area densities use
-# the nominal plot area, as in ./05_agb_stem.R. AGB density uses the area of
-# the quadrat grid, as in ./08_agb_mc.R
+# the nominal plot area, as in ./04_agb_stem.R. AGB density uses the area of
+# the quadrat grid, as in ./07_agb_mc.R
 
 # Remove previous outputs of this step, so that files which are no longer
 # written are not left behind, including figures written by earlier versions
 # of this step. Figures and files written to `outdir` by other steps are kept
 unlink(list.files(outdir, full.names = TRUE,
-  pattern = "^12_.*\\.png$|^(site_summary|plot_summary|census_dates|processing_choices|figures)\\.(csv|md)$"))
+  pattern = "^11_.*\\.png$|^(site_summary|plot_summary|census_dates|processing_choices|figures)\\.(csv|md)$"))
 
 # Report settings
 # `large_diam_cm`, the diameter thresholds for large trees, is set in 
@@ -36,17 +36,17 @@ pom_raised_tol_m <- 0.05
 # Figures and panels of the GEO-TREES site report reproduced by figures of
 # the processing steps. Update if the figures of the report are renumbered
 report_fig <- c(
-  "07_plot_location_site.png" = "Figure 5",
-  "07_plot_poly.png" = "Figure 5, by plot",
-  "06_diam_hist.png" = "Figure 6A",
-  "04_height_diam.png" = "Figure 6B",
-  "03_wd_level.png" = "Figure 6C",
-  "10_quad_agbd_hist.png" = "Figure 7A",
-  "10_stem_agb_map_site.png" = "Figure 7B",
-  "10_stem_agb_map.png" = "Figure 7B, by plot",
-  "10_quad_agbd_map_site.png" = "Figure 7C",
-  "10_quad_agbd_map.png" = "Figure 7C, by plot",
-  "10_quad_agbd_interval_site.png" = "Figure 7D")
+  "06_plot_location_site.png" = "Figure 5",
+  "06_plot_poly.png" = "Figure 5, by plot",
+  "05_diam_hist.png" = "Figure 6A",
+  "03_height_diam.png" = "Figure 6B",
+  "02_wd_level.png" = "Figure 6C",
+  "09_quad_agbd_hist.png" = "Figure 7A",
+  "09_stem_agb_map_site.png" = "Figure 7B",
+  "09_stem_agb_map.png" = "Figure 7B, by plot",
+  "09_quad_agbd_map_site.png" = "Figure 7C",
+  "09_quad_agbd_map.png" = "Figure 7C, by plot",
+  "09_quad_agbd_interval_site.png" = "Figure 7D")
 
 # Levels of taxonomic resolution and wood density estimates
 wd_lev <- c("species", "genus", "family", "plot mean", "dataset")
@@ -95,7 +95,7 @@ cRow <- function(step, choice, parameter, value, description) {
     description = description)
 }
 
-# Number of simulations used in error propagation, see ./08_agb_mc.R
+# Number of simulations used in error propagation, see ./07_agb_mc.R
 n_sim <- length(unique(quad_agb_simu$sim))
 
 # Optional inputs which may be absent
@@ -147,8 +147,8 @@ large_pom_cm <- min(large_diam_cm)
 large_pom <- stem_agbd$diam_cm >= large_pom_cm & !is.na(stem_agbd$diam_cm)
 
 # Trees used to estimate AGB density. Multi-stemmed trees use their
-# equivalent diameter, as in ./05_agb_stem.R. Trees without a diameter, 
-# imputed in ./08_agb_mc.R, have no diameter or AGB here, so they are not 
+# equivalent diameter, as in ./04_agb_stem.R. Trees without a diameter, 
+# imputed in ./07_agb_mc.R, have no diameter or AGB here, so they are not 
 # counted in values which depend on tree size
 tree_include <- if (param$multi_stem_method == "equivalent") stem_agbd$record_id else character(0)
 tree_agbd <- stem_agbd %>%
@@ -344,7 +344,7 @@ height_mod_used <- if (!is.null(height_mod_comp)) {
 }
 
 # Forms of height model with a lower RSE than the model used, whose Bayesian
-# model did not converge, see ./04_height.R
+# model did not converge, see ./03_height.R
 height_mod_failed <- if (!is.null(height_mod_comp)) {
   height_mod_comp$method[!height_mod_comp$used %in% TRUE &
     !is.na(height_mod_comp$bayes_rhat_max)]
@@ -920,7 +920,7 @@ choice <- bind_rows(
       "Not propagated"
     } else {
       corner_err <- read.csv(file.path(ver_dir, 
-        "07_quad", "corner_error.csv"))
+        "06_quad", "corner_error.csv"))
       sd_rng <- signif(range(corner_err$corner_sd_m), 3)
       paste0("Each plot corner is shifted by a random error in each simulation, ",
         "with SD ", if (sd_rng[1] == sd_rng[2]) {
@@ -984,32 +984,32 @@ height_caption <- if (param$height_method == "field") {
     "Chave et al. (2014) Eq. 6a, which are not used to estimate AGB")
 }
 fig_index <- bind_rows(
-  fRow("07_plot_location_site.png", "Plot inventory", paste0("Plot locations. ",
+  fRow("06_plot_location_site.png", "Plot inventory", paste0("Plot locations. ",
     "GNSS measurements of plot corners (blue), and plot polygons fitted to ",
     "them (black, ", param$polygon_method, " method)")),
-  fRow("07_plot_poly.png", "Plot inventory", paste0("Plot polygons fitted to ",
+  fRow("06_plot_poly.png", "Plot inventory", paste0("Plot polygons fitted to ",
     "GNSS points (", param$polygon_method, " method), outlines of the GNSS ",
     "corners, and ", quad_txt, ", in each plot")),
-  fRow("07_stem_map.png", "Plot inventory", paste0("Stem locations in each ",
+  fRow("06_stem_map.png", "Plot inventory", paste0("Stem locations in each ",
     "plot, with ", quad_txt, ", in plot coordinates. Stems outside the plot, ",
     "and stems in strips left out of the quadrat grid, are highlighted")),
-  fRow("07_subplot_map.png", "Plot inventory", paste0("Field subplots in ",
+  fRow("06_subplot_map.png", "Plot inventory", paste0("Field subplots in ",
     "each plot, from the subplot table, filled by the percentage of stems ",
     "with coordinates outside the bounds of their subplot. Stems outside are ",
     "shown in red. Axis ranges differ between plots")),
-  fRow("06_diam_hist.png", "Stem size distribution", 
+  fRow("05_diam_hist.png", "Stem size distribution", 
     "Diameter of stems used to estimate AGB density"),
-  fRow("04_height_diam.png", "Stem size distribution", 
+  fRow("03_height_diam.png", "Stem size distribution", 
     paste0("Stem height against diameter: ", height_caption)),
-  fRow("03_wd_level.png", "Stem size distribution", 
+  fRow("02_wd_level.png", "Stem size distribution", 
     "Wood density estimates at each taxonomic level of the estimate"),
-  fRow("05_agb_diam.png", "AGB density", 
+  fRow("04_agb_diam.png", "AGB density", 
     paste0("Tree AGB against diameter, from ", allom_eq)),
-  fRow("05_agb_diam_class.png", "AGB density", 
+  fRow("04_agb_diam_class.png", "AGB density", 
     "Share of AGB in each diameter class"),
-  fRow("08_plot_agbd.png", "AGB density", paste0("Plot AGBD, with the 95% ",
+  fRow("07_plot_agbd.png", "AGB density", paste0("Plot AGBD, with the 95% ",
     "interval of ", n_sim, " simulations, and the sum of stem AGB")),
-  fRow("08_crown_map.png", "AGB density", paste0("Tree crowns in each plot, ",
+  fRow("07_crown_map.png", "AGB density", paste0("Tree crowns in each plot, ",
     "used to spread tree AGB over crowns (crown-distributed AGBD). Each tree ",
     "with coordinates in a quadrat is drawn as a translucent circle centred on ",
     "its stems, with the median crown area predicted from its measured ",
@@ -1019,7 +1019,7 @@ fig_index <- bind_rows(
     "residual error of the allometry. Where circles cross a quadrat edge, the ",
     "AGB of the tree is shared among quadrats in proportion to the area of its ",
     "crown in each. Axis ranges differ between plots")),
-  fRow("08_quad_agbd_crown_diff_map.png", "AGB density", paste0("Difference ",
+  fRow("07_quad_agbd_crown_diff_map.png", "AGB density", paste0("Difference ",
     "in quadrat AGBD between crown-distributed AGBD (AGBD_crown_estimate in ",
     "the L3 product), where the AGB of each tree is spread over its crown, and ",
     "stem-based AGBD (AGBD_stand_estimate), where all of the AGB of each tree ",
@@ -1034,39 +1034,39 @@ fig_index <- bind_rows(
     "airborne lidar more closely. Trees without coordinates, or with an ",
     "imputed diameter, are not spread over crowns. Axis ranges differ ",
     "between plots")),
-  fRow("10_quad_agbd_hist.png", "AGB density", paste0("Distribution of ",
+  fRow("09_quad_agbd_hist.png", "AGB density", paste0("Distribution of ",
     "quadrat AGB density (AGBD) in ", quad_txt, ", coloured as in the maps ",
     "of quadrat AGBD")),
-  fRow("10_stem_agb_map_site.png", "AGB density", 
+  fRow("09_stem_agb_map_site.png", "AGB density", 
     paste0("Stem AGB across the site, from ", allom_eq, ", with quadrats")),
-  fRow("10_stem_agb_map.png", "AGB density", 
+  fRow("09_stem_agb_map.png", "AGB density", 
     paste0("Stem AGB in each plot, from ", allom_eq, ", with quadrats. ",
       "Axis ranges differ between plots")),
-  fRow("10_quad_agbd_map_site.png", "AGB density", 
+  fRow("09_quad_agbd_map_site.png", "AGB density", 
     paste0("Quadrat AGBD across the site, mean of ", n_sim, " simulations")),
-  fRow("10_quad_agbd_map.png", "AGB density", 
+  fRow("09_quad_agbd_map.png", "AGB density", 
     paste0("Quadrat AGBD in each plot, mean of ", n_sim, " simulations. ",
       "Axis ranges differ between plots")),
-  fRow("10_quad_agbd_compare.png", "AGB density", paste0("Quadrat AGBD from ",
+  fRow("09_quad_agbd_compare.png", "AGB density", paste0("Quadrat AGBD from ",
     n_sim, " simulations against the sum of stem AGB")),
-  fRow("10_quad_agbd_interval_site.png", "AGB density uncertainty", 
+  fRow("09_quad_agbd_interval_site.png", "AGB density uncertainty", 
     paste0("Quadrat AGBD, mean and 95% interval of ", n_sim, " simulations, ",
       "all quadrats ranked by AGBD")),
-  fRow("10_quad_agbd_interval.png", "AGB density uncertainty", 
+  fRow("09_quad_agbd_interval.png", "AGB density uncertainty", 
     paste0("Quadrat AGBD, mean and 95% interval of ", n_sim, " simulations, ",
       "quadrats ranked within each plot")),
-  fRow("10_quad_agbd_cv_map.png", "AGB density uncertainty", 
+  fRow("09_quad_agbd_cv_map.png", "AGB density uncertainty", 
     paste0("Coefficient of variation of quadrat AGBD in each plot, from ", 
       n_sim, " simulations. Axis ranges differ between plots")),
-  fRow("10_quad_agbd_cv.png", "AGB density uncertainty", 
+  fRow("09_quad_agbd_cv.png", "AGB density uncertainty", 
     paste0("Coefficient of variation of quadrat AGBD against quadrat AGBD, ",
       "from ", n_sim, " simulations")),
-  fRow("08_subplot_unmapped_map.png", "AGB density uncertainty", paste0(
+  fRow("07_subplot_unmapped_map.png", "AGB density uncertainty", paste0(
     "AGB of trees without coordinates in each field subplot, per hectare of ",
     "the subplot, labelled with the number of trees. These trees are placed ",
     "at random within their subplot in each simulation. Axis ranges differ ",
     "between plots")),
-  fRow("08_diam_error.png", "AGB density uncertainty", paste0("Differences ",
+  fRow("07_diam_error.png", "AGB density uncertainty", paste0("Differences ",
     "between repeat diameter measurements, with the fitted measurement error ",
     "model"))) %>%
   mutate(report_figure = unname(report_fig[file]), .after = file) %>%

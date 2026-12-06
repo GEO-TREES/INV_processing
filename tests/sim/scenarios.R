@@ -114,14 +114,14 @@ scenarios <- list(
       expect_equal(sum(l3$Quadrat_area), 2, tolerance = 0.001)
       expect_true(all(l3$AGBD_stand_estimate > 0))
       # Every stem is alive and mapped inside its plot
-      s <- readOut(res, "09_stem_summ/stem_summ.gpkg")
+      s <- readOut(res, "08_stem_summ/stem_summ.gpkg")
       expect_true(all(s$in_quadrat_calc))
       expect_equal(nrow(readOut(res, "report/stem_outside.csv")), 0)
       expect_equal(nrow(readOut(res, "report/tree_unmapped.csv")), 0)
       # Quadrat assignment matches the true stem locations
       tr <- res$sim$truth
       i <- match(s$record_id, tr$record_id)
-      q <- readOut(res, "07_quad/quad_pt.gpkg")
+      q <- readOut(res, "06_quad/quad_pt.gpkg")
       qx <- tapply(q$x_rel_m, q$quadrat_id, min)
       qy <- tapply(q$y_rel_m, q$quadrat_id, min)
       ok <- tr$x_true[i] >= qx[s$quadrat_id] - 0.1 &
@@ -138,7 +138,7 @@ scenarios <- list(
       rotation = 0),
     param = list(),
     check = function(res) {
-      p <- readOut(res, "08_agb_mc/plot_agb.csv")
+      p <- readOut(res, "07_agb_mc/plot_agb.csv")
       expect_setequal(as.character(p$plot_id), as.character(1:11))
       l3 <- readOut(res, "L3", "_quad\\.gpkg$")
       expect_setequal(unique(l3$Plot_name), as.character(1:11))
@@ -153,12 +153,12 @@ scenarios <- list(
       l3 <- readOut(res, "L3", "_quad\\.gpkg$")
       expect_equal(nrow(l3), 2 * nQuad(c(110, 90), c(25, 25)))
       # Stems in the strips are excluded from quadrats, not reported outside
-      s <- readOut(res, "09_stem_summ/stem_summ.gpkg")
+      s <- readOut(res, "08_stem_summ/stem_summ.gpkg")
       expect_true(any(s$grid_excl %in% TRUE))
       expect_false(any(s$in_quadrat_calc & s$grid_excl %in% TRUE))
       expect_equal(nrow(readOut(res, "report/stem_outside.csv")), 0)
       # Strips of 5 m on each side in x, 7.5 m in y
-      q <- readOut(res, "07_quad/quad_pt.gpkg")
+      q <- readOut(res, "06_quad/quad_pt.gpkg")
       expect_equal(range(q$x_rel_m), c(5, 105))
       expect_equal(range(q$y_rel_m), c(7.5, 82.5))
     }),
@@ -169,7 +169,7 @@ scenarios <- list(
     sim = list(plot_dim = list(c(110, 90))),
     param = list(quad_dim = c(25, 25), quad_grid_tol = 0.3, quad_origin = "corner"),
     check = function(res) {
-      q <- readOut(res, "07_quad/quad_pt.gpkg")
+      q <- readOut(res, "06_quad/quad_pt.gpkg")
       expect_equal(range(q$x_rel_m), c(0, 100))
       expect_equal(range(q$y_rel_m), c(0, 75))
     }),
@@ -182,7 +182,7 @@ scenarios <- list(
     check = function(res) {
       l3 <- readOut(res, "L3", "_quad\\.gpkg$")
       expect_equal(nrow(l3), 2 * nQuad(c(100, 100), c(25, 25), c(10, 5)))
-      q <- readOut(res, "07_quad/quad_pt.gpkg")
+      q <- readOut(res, "06_quad/quad_pt.gpkg")
       expect_equal(min(q$x_rel_m), 10)
       expect_equal(min(q$y_rel_m), 5)
     }),
@@ -224,7 +224,7 @@ scenarios <- list(
       n_large = 1),
     param = list(quad_dim = c(25, 25)),
     check = function(res) {
-      p <- readOut(res, "08_agb_mc/plot_agb.csv")
+      p <- readOut(res, "07_agb_mc/plot_agb.csv")
       expect_setequal(p$plot_id, c("P1", "P2", "P3"))
       expect_equal(p$agbd_Mg_ha_mc_mean[p$plot_id == "P2"], 0)
       expect_true(p$agbd_Mg_ha_mc_mean[p$plot_id == "P3"] > 0)
@@ -238,7 +238,7 @@ scenarios <- list(
     check = function(res) {
       l3 <- readOut(res, "L3", "_quad\\.gpkg$")
       expect_true(any(l3$AGBD_stand_estimate == 0))
-      st <- readOut(res, "06_record_fil/record_status.csv")
+      st <- readOut(res, "05_record_fil/record_status.csv")
       expect_true("AGB only: below diameter threshold" %in% st$status)
     }),
 
@@ -248,9 +248,9 @@ scenarios <- list(
     sim = list(n_plot = 3, plot_epsg = c(32719, 32718, 32719)),
     param = list(),
     check = function(res) {
-      poly <- readOut(res, "07_quad/plot_poly.gpkg")
+      poly <- readOut(res, "06_quad/plot_poly.gpkg")
       expect_equal(sf::st_crs(poly)$epsg, 32719L)
-      chk <- readOut(res, "07_quad/plot_poly_check.csv")
+      chk <- readOut(res, "06_quad/plot_poly_check.csv")
       expect_true(all(abs(chk$area_diff_pct) < 1))
     }),
 
@@ -271,10 +271,10 @@ scenarios <- list(
     sim = list(n_plot = 1, plot_n_stem = 12000, prop_no_diam = 0.01),
     param = list(),
     check = function(res) {
-      s <- readOut(res, "09_stem_summ/stem_summ.gpkg")
+      s <- readOut(res, "08_stem_summ/stem_summ.gpkg")
       expect_true(sum(s$diam_imputed) > 50)
       expect_true(all(s$in_quadrat_calc[s$diam_imputed]))
-      p <- readOut(res, "08_agb_mc/plot_agb.csv")
+      p <- readOut(res, "07_agb_mc/plot_agb.csv")
       expect_lt(abs(p$diff_pct), 10)
     }),
 
@@ -298,7 +298,7 @@ scenarios <- list(
     sim = list(gnss_rep = 3, gnss_sd = 0.3, gnss_outlier = 1),
     param = list(),
     check = function(res) {
-      chk <- readOut(res, "07_quad/plot_poly_check.csv")
+      chk <- readOut(res, "06_quad/plot_poly_check.csv")
       expect_equal(chk$n_gnss_outlier[chk$plot_id == "P1"], 1)
       expect_equal(chk$n_gnss_outlier[chk$plot_id == "P2"], 0)
       expect_true(all(abs(chk$area_diff_pct) < 2))
@@ -318,8 +318,8 @@ scenarios <- list(
     sim = list(gnss_rep = 3, gnss_sd = 0.5, gnss_extra = 4),
     param = list(corner_error = "residual"),
     check = function(res) {
-      expect_true(file.exists(file.path(res$ver_dir, "07_quad", "quad_area_simu.rds")))
-      ce <- readOut(res, "07_quad/corner_error.csv")
+      expect_true(file.exists(file.path(res$ver_dir, "06_quad", "quad_area_simu.rds")))
+      ce <- readOut(res, "06_quad/corner_error.csv")
       expect_true(all(ce$corner_sd_m > 0.2 & ce$corner_sd_m < 1))
     }),
 
@@ -329,7 +329,7 @@ scenarios <- list(
     sim = list(gnss_rep = 2, gnss_sd = 0.5, gnss_rms = TRUE),
     param = list(corner_error = "rms"),
     check = function(res) {
-      ce <- readOut(res, "07_quad/corner_error.csv")
+      ce <- readOut(res, "06_quad/corner_error.csv")
       expect_true(all(ce$corner_sd_m > 0))
     }),
 
@@ -353,7 +353,7 @@ scenarios <- list(
     sim = list(),
     param = list(corner_error = 2),
     check = function(res) {
-      a <- readRDS(file.path(res$ver_dir, "07_quad", "quad_area_simu.rds"))
+      a <- readRDS(file.path(res$ver_dir, "06_quad", "quad_area_simu.rds"))
       expect_equal(ncol(a), res$nsim)
       expect_true(all(apply(a, 1, sd) > 0))
       # Quadrat AGB density is more uncertain than without corner error
@@ -376,7 +376,7 @@ scenarios <- list(
       "Simulated plot AGB density differs", 
       "multi-stemmed trees have stems with different taxonomic names"),
     check = function(res) {
-      st <- readOut(res, "06_record_fil/record_status.csv")$status
+      st <- readOut(res, "05_record_fil/record_status.csv")$status
       for (i in c("included in AGB density", "included in AGB density, diameter imputed",
         "excluded: no code", "excluded: missing", "excluded: broken below POM",
         "excluded: repeat measurement of stem", "AGB only: dead",
@@ -384,8 +384,8 @@ scenarios <- list(
         "AGB only: excluded growth form (liana)")) {
         expect_true(i %in% st, info = i)
       }
-      s <- readOut(res, "09_stem_summ/stem_summ.gpkg")
-      agbd <- readOut(res, "06_record_fil/record_agbd.txt")
+      s <- readOut(res, "08_stem_summ/stem_summ.gpkg")
+      agbd <- readOut(res, "05_record_fil/record_agbd.txt")
       # Dead stems have AGB, but are not in AGB density
       dead <- s$code %in% "DS"
       expect_true(all(is.finite(s$agb_Mg[dead])))
@@ -393,7 +393,7 @@ scenarios <- list(
       # Lianas are excluded from AGB density
       expect_false(any(as.character(s$record_id[s$growth_form %in% "liana"]) %in% agbd))
       # Repeat measurements: the measurement at the higher POM is used
-      fil <- readOut(res, "06_record_fil/record_fil.txt")
+      fil <- readOut(res, "05_record_fil/record_fil.txt")
       # Stems without `stem_id` are not repeat measurements
       key <- ifelse(is.na(s$stem_id), NA, paste(s$plot_id, s$stem_id))
       r <- s[!is.na(key) & key %in% key[duplicated(key)] &
@@ -434,9 +434,9 @@ scenarios <- list(
     warnings_allow = c("broken below POM\\) have a diameter",
       "Simulated plot AGB density differs"),
     check = function(res) {
-      s <- readOut(res, "09_stem_summ/stem_summ.gpkg")
-      fil <- readOut(res, "06_record_fil/record_fil.txt")
-      agbd <- readOut(res, "06_record_fil/record_agbd.txt")
+      s <- readOut(res, "08_stem_summ/stem_summ.gpkg")
+      fil <- readOut(res, "05_record_fil/record_fil.txt")
+      agbd <- readOut(res, "05_record_fil/record_agbd.txt")
       expect_false(any(is.na(s$diam_cm[as.character(s$record_id) %in% fil])))
       expect_false(any(as.character(s$record_id[grepl("B", s$code)]) %in% agbd))
       expect_false(any(s$diam_imputed))
@@ -457,7 +457,7 @@ scenarios <- list(
       out <- readOut(res, "report/stem_outside.csv")
       expect_true(nrow(out) > 0)
       expect_true(all(out$action == "excluded"))
-      s <- readOut(res, "09_stem_summ/stem_summ.gpkg")
+      s <- readOut(res, "08_stem_summ/stem_summ.gpkg")
       expect_false(any(s$in_quadrat_calc[s$record_id %in% out$record_id]))
     }),
 
@@ -478,7 +478,7 @@ scenarios <- list(
     sim = list(n_wd_taxa = 30, n_wd_single = 5, taxon = TRUE, prop_no_taxon = 0.02),
     param = list(wd_method = "field"),
     check = function(res) {
-      wd <- readOut(res, "03_wd/stem_wd.csv")
+      wd <- readOut(res, "02_wd/stem_wd.csv")
       expect_false(anyNA(wd$meanWD))
       expect_false(anyNA(wd$sdWD))
       expect_true(all(wd$meanWD > 0))
@@ -490,7 +490,7 @@ scenarios <- list(
     sim = list(n_wd_taxa = 40, n_wd_single = 5, prop_no_taxon = 0.02),
     param = list(wd_method = "local"),
     check = function(res) {
-      wd <- readOut(res, "03_wd/stem_wd.csv")
+      wd <- readOut(res, "02_wd/stem_wd.csv")
       expect_false(anyNA(wd$meanWD))
       expect_false(anyNA(wd$sdWD))
       expect_true(all(c("species", "dataset") %in% wd$levelWD))
@@ -511,15 +511,15 @@ scenarios <- list(
     sim = list(),
     param = list(height_method = "custom", height_custom = hd_custom),
     check = function(res) {
-      h <- readOut(res, "04_height/stem_height.csv")
+      h <- readOut(res, "03_height/stem_height.csv")
       expect_true(all(h$height_m_pred > 0 & h$height_m_pred < 60))
-      expect_true(file.exists(file.path(res$ver_dir, "04_height", "height_mod.rds")))
+      expect_true(file.exists(file.path(res$ver_dir, "03_height", "height_mod.rds")))
       # Repeating AGB error propagation and the steps after it reads the 
       # height model from file, and gives the same quadrat AGB density
       l3 <- readOut(res, "L3", "_quad\\.gpkg$")
       opt <- options(inv.nsim = res$nsim)
       on.exit(options(opt), add = TRUE)
-      utils::capture.output(suppressMessages(runSite(res$p_file, from = "08_agb_mc",
+      utils::capture.output(suppressMessages(runSite(res$p_file, from = "07_agb_mc",
         batch = TRUE)))
       expect_equal(readOut(res, "L3", "_quad\\.gpkg$")$AGBD_stand_estimate,
         l3$AGBD_stand_estimate)
@@ -575,7 +575,7 @@ scenarios <- list(
     sim = list(n_height = 150),
     param = list(height_method = "field"),
     check = function(res) {
-      comp <- readOut(res, "04_height/height_mod_comp.csv")
+      comp <- readOut(res, "03_height/height_mod_comp.csv")
       expect_equal(sum(comp$used), 1)
       expect_true(all(comp$bayes_rhat_max[comp$used] <= 1.05))
     }),
@@ -602,7 +602,7 @@ scenarios <- list(
     sim = list(prop_high_pom = 0.2, prop_palm = 0.05, n_repeat = 3),
     param = list(taper_method = "cushman2021", stem_allometry = TRUE),
     check = function(res) {
-      h <- readOut(res, "04_height/stem_height.csv")
+      h <- readOut(res, "03_height/stem_height.csv")
       s <- res$sim$stem
       i <- match(h$record_id, s$record_id)
       high <- s$pom_m[i] > 1.3 & !is.na(s$diam_cm[i]) & s$growth_form[i] != "palm"
@@ -638,14 +638,14 @@ scenarios <- list(
     warnings = "repeat diameter measurements have a different `pom_m` to the original",
     warnings_allow = "trees are larger than the largest repeat diameter",
     check = function(res) {
-      de <- readOut(res, "08_agb_mc/diam_error.csv")
+      de <- readOut(res, "07_agb_mc/diam_error.csv")
       expect_true(de$large_estimated)
       expect_true(de$a > 0)
       dup <- readOut(res, "report/diam_dup.csv")
       expect_true(all(c("used", "excluded: different POM") %in% dup$status))
       # Gross errors of 3-8 cm are estimated as large errors
       expect_gte(sum(dup$prob_large > 0.5, na.rm = TRUE), 6)
-      expect_true(file.exists(file.path(res$ver_dir, "report", "08_diam_error.png")))
+      expect_true(file.exists(file.path(res$ver_dir, "report", "07_diam_error.png")))
     }),
 
   list(
@@ -662,7 +662,7 @@ scenarios <- list(
     param = list(diam_error = "field"),
     warnings_allow = "trees are larger than the largest repeat diameter",
     check = function(res) {
-      de <- readOut(res, "08_agb_mc/diam_error.csv")
+      de <- readOut(res, "07_agb_mc/diam_error.csv")
       expect_false(de$large_estimated)
       expect_equal(de$p_large, 0.05)
     }),
@@ -674,7 +674,7 @@ scenarios <- list(
     param = list(diam_error = "field"),
     warnings = "Only 10 repeat diameter measurements",
     check = function(res) {
-      expect_false(file.exists(file.path(res$ver_dir, "08_agb_mc", "diam_error.csv")))
+      expect_false(file.exists(file.path(res$ver_dir, "07_agb_mc", "diam_error.csv")))
     }),
 
   list(
@@ -707,9 +707,9 @@ scenarios <- list(
       out <- readOut(res, "report/stem_outside_subplot.csv")
       expect_true(all(c("outside subplot bounds", "subplot not in subplot table") %in%
         out$issue))
-      expect_true(file.exists(file.path(res$ver_dir, "report", "07_subplot_map.png")))
+      expect_true(file.exists(file.path(res$ver_dir, "report", "06_subplot_map.png")))
       expect_true(file.exists(file.path(res$ver_dir, "report",
-        "08_subplot_unmapped_map.png")))
+        "07_subplot_unmapped_map.png")))
     }),
 
   list(
@@ -720,7 +720,7 @@ scenarios <- list(
     check = function(res) {
       un <- readOut(res, "report/tree_unmapped.csv")
       expect_true(all(un$location == "field subplot, from stems with coordinates"))
-      expect_false(file.exists(file.path(res$ver_dir, "report", "07_subplot_map.png")))
+      expect_false(file.exists(file.path(res$ver_dir, "report", "06_subplot_map.png")))
     }),
 
   list(
@@ -732,7 +732,7 @@ scenarios <- list(
       l3 <- readOut(res, "L3", "_quad\\.gpkg$")
       expect_true(all(c("AGBD_crown_estimate", "AGBD_crown_ci_upper") %in% names(l3)))
       expect_false(anyNA(l3$AGBD_crown_estimate))
-      expect_true(file.exists(file.path(res$ver_dir, "report", "08_crown_map.png")))
+      expect_true(file.exists(file.path(res$ver_dir, "report", "07_crown_map.png")))
     })
 )
 names(scenarios) <- vapply(scenarios, `[[`, character(1), "name")
@@ -852,9 +852,9 @@ checkRun <- function(res) {
   # The formatted tables of the run, so that the checks also apply to runs on
   # real sites, see `runSiteVariant()`
   sim <- list(
-    stem = read.csv(file.path(v, "01_fmt", "stem.csv"),
+    stem = read.csv(file.path(v, "fmt", "stem.csv"),
       colClasses = c(record_id = "integer", plot_id = "character")),
-    plot = read.csv(file.path(v, "01_fmt", "plot.csv"), 
+    plot = read.csv(file.path(v, "fmt", "plot.csv"), 
       colClasses = c(plot_id = "character")))
 
   # L1, L2, L3 datasets with their parameters and metadata
@@ -865,11 +865,11 @@ checkRun <- function(res) {
 
   # Stem selection: stems in AGB density have AGB, stems with AGB are a
   # subset of the stem table
-  fil <- readOut(res, "06_record_fil/record_fil.txt")
-  agbd <- readOut(res, "06_record_fil/record_agbd.txt")
+  fil <- readOut(res, "05_record_fil/record_fil.txt")
+  agbd <- readOut(res, "05_record_fil/record_agbd.txt")
   expect_true(all(agbd %in% fil))
   expect_true(all(fil %in% as.character(sim$stem$record_id)))
-  stem_agb <- readOut(res, "05_agb_stem/stem_agb.csv")
+  stem_agb <- readOut(res, "04_agb_stem/stem_agb.csv")
   expect_equal(nrow(stem_agb), nrow(sim$stem))
   has_d <- as.character(sim$stem$record_id[!is.na(sim$stem$diam_cm)])
   a <- stem_agb$agb_Mg[as.character(stem_agb$record_id) %in% intersect(fil, has_d)]
@@ -877,16 +877,16 @@ checkRun <- function(res) {
 
   # Stem summary: one row per stem record, stems in quadrat AGB density are
   # used to estimate AGB density, and are in a quadrat or placed at random
-  s <- readOut(res, "09_stem_summ/stem_summ.gpkg")
+  s <- readOut(res, "08_stem_summ/stem_summ.gpkg")
   expect_equal(nrow(s), nrow(sim$stem))
   expect_true(all(as.character(s$record_id[s$in_quadrat_calc]) %in% agbd))
-  mc <- readOut(res, "08_agb_mc/stem_agb_mc.csv")
+  mc <- readOut(res, "07_agb_mc/stem_agb_mc.csv")
   expect_setequal(as.character(mc$record_id), fil)
   expect_true(all(mc$agb_Mg_sd[is.finite(mc$agb_Mg_mean)] >= 0))
 
   # Quadrats: every simulation, no missing values, intervals ordered
   l3 <- readOut(res, "L3", "_quad\\.gpkg$")
-  quad_sim <- readOut(res, "08_agb_mc/quad_agb_mc.csv")
+  quad_sim <- readOut(res, "07_agb_mc/quad_agb_mc.csv")
   expect_true(nrow(l3) > 0)
   expect_equal(as.vector(table(paste(quad_sim$plot_id, quad_sim$quadrat_id))),
     rep(res$nsim, nrow(l3)))
@@ -904,7 +904,7 @@ checkRun <- function(res) {
     l3$AGBD_stand_estimate <= l3$AGBD_stand_ci_upper + eps))
   # Quadrats are within the fitted plot polygons, so their area is at most
   # that of the polygons
-  poly <- readOut(res, "07_quad/plot_poly_check.csv")
+  poly <- readOut(res, "06_quad/plot_poly_check.csv")
   expect_true(sum(l3$Quadrat_area) <= sum(poly$area_ha_poly) * 1.001)
   # Census date of a quadrat is within the dates of its stems
   d <- sim$stem$measurement_date
@@ -916,7 +916,7 @@ checkRun <- function(res) {
   q_stem <- s$quadrat_id[s$in_quadrat_calc & !is.na(s$quadrat_id)]
   expect_true(all(q_stem %in% l3$Quadrat_name))
   # Plots: one row per plot with quadrats
-  p <- readOut(res, "08_agb_mc/plot_agb.csv")
+  p <- readOut(res, "07_agb_mc/plot_agb.csv")
   expect_setequal(p$plot_id, unique(l3$Plot_name))
   expect_true(all(is.finite(p$agbd_Mg_ha_mc_mean)))
 
@@ -1041,7 +1041,7 @@ site_variants <- list(
 #' The acquisition's format script and parameters are copied to `dir`, laid
 #' out as in ./site_config/, with the outputs in `dir`/out/. The raw data are not
 #' copied or changed: `dir`/L0/<version> links to the raw data of the 
-#' site, and the WFO cache of the site is copied, as ./02_taxa.R writes to it.
+#' site, and the WFO cache of the site is copied, as ./01_taxa.R writes to it.
 #'
 #' @param p_file parameters file of the site, e.g. 
 #'     ./site_config/Bicuar/2024/v1/param.yaml
@@ -1062,12 +1062,16 @@ runSiteVariant <- function(p_file, variant, dir, nsim = 50, quiet = TRUE) {
   dir.create(file.path(acq_new, "v1"), recursive = TRUE)
   dir.create(file.path(dir, "L0"))
   file.symlink(raw_in, file.path(dir, "L0", basename(p$raw_dir)))
-  # The WFO cache is in the directory containing `raw_dir`, or one above
-  # where `raw_version` was used
-  wfo <- file.path(c(dirname(p$raw_dir), dirname(dirname(p$raw_dir))), "wfo_cache.csv")
+  # The WFO cache is kept with the outputs of the site, else one may be
+  # supplied with the raw data, see `wfoCacheLoad()` in ./run.R. It is copied
+  # to the outputs of the variant
+  wfo <- c(file.path(p$out_dir, "01_taxa", "wfo_cache.csv"),
+    file.path(c(p$raw_dir, dirname(p$raw_dir), dirname(dirname(p$raw_dir))),
+      "wfo_cache.csv"))
   wfo <- wfo[file.exists(wfo)]
   if (length(wfo) > 0) {
-    file.copy(wfo[1], file.path(dir, "L0"))
+    dir.create(file.path(dir, "out", "01_taxa"), recursive = TRUE)
+    file.copy(wfo[1], file.path(dir, "out", "01_taxa", "wfo_cache.csv"))
   }
   file.copy(list.files(acq_dir, "\\.R$", full.names = TRUE), acq_new)
 

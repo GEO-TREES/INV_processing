@@ -912,7 +912,7 @@ s3Download <- function(client, bucket, prefix, dest) {
 #' @param plot plot meta-data table, see ./templates/plot_cols.csv
 #' @param missing_diam logical, if TRUE stems without a diameter measurement
 #'     are included, and their diameters are imputed during AGB error 
-#'     propagation in ./08_agb_mc.R. See `missing_diam_method` in param.yaml
+#'     propagation in ./07_agb_mc.R. See `missing_diam_method` in param.yaml
 #'
 #' @return character vector of `record_id` values
 #'
@@ -1151,12 +1151,12 @@ taperCustom <- function(x) {
 #' Use taper-corrected diameters to estimate AGB
 #'
 #' Replaces `diam_cm` in the stem table with the diameter at 1.3 m corrected
-#' for taper, `diam_cm_taper` from ./04_height.R, where it exists. The measured
+#' for taper, `diam_cm_taper` from ./03_height.R, where it exists. The measured
 #' diameter is kept in `diam_cm_meas`, which `agbdFilter()` uses for diameter
 #' thresholds.
 #'
 #' @param stem stem measurement table
-#' @param stem_height stem height table from ./04_height.R, with `record_id`
+#' @param stem_height stem height table from ./03_height.R, with `record_id`
 #'     and `diam_cm_taper`
 #'
 #' @return `stem`, with `diam_cm` replaced and `diam_cm_meas` added
@@ -1954,7 +1954,7 @@ crownTemplate <- function(n_ring = 16, n_angle = 32) {
 #' Regular grid of quadrats in the relative coordinates of a plot
 #'
 #' @param x quadrat corners of one plot, with columns `quadrat_id`,
-#'     `x_rel_m` and `y_rel_m`, e.g. from ./07_quad.R
+#'     `x_rel_m` and `y_rel_m`, e.g. from ./06_quad.R
 #'
 #' @return list with the grid origin `x0` and `y0`, quadrat dimensions `qx`
 #'     and `qy`, numbers of quadrats `nx` and `ny`, and `quad`, a dataframe
@@ -2377,7 +2377,7 @@ wfoCacheWrite <- function(path, rm_empty = FALSE, cache = BIOMASS::getWFOCache()
 #' Names resolved by the user in the optional taxon table
 #'
 #' Where the taxon table gives the genus of a taxonomic name, the genus and
-#' species of the table take the place of the name, see ./02_taxa.R.
+#' species of the table take the place of the name, see ./01_taxa.R.
 #'
 #' @param taxon taxon table, with `taxon_name`, `taxon_family`, `taxon_genus`
 #'     and `taxon_species`, or NULL

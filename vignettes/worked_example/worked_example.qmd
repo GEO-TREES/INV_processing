@@ -1897,14 +1897,53 @@ p_diam_class <- ggplot(diam_class, aes(x = label, y = pct_agb)) +
 p_diam_class
 ```
 
-::: {.callout-warning title="TODO"}
-Where a local biomass allometry is available:
+Where a local or published AGB allometry is available (`agb_method: "custom"`),
+it is given in `agb_custom`, and built with `agbCustom()` in `func.R`, in the
+format of `agb_allometries`. Trees without their own allometry then use it in
+place of @Chave2014, here and in [Estimate quadrat AGBD and propagate error],
+where its residual error, `sigma`, is propagated. With `link: "log"`, the
+residual error is log-normal and `formula` gives the median AGB, so a
+coefficient which already includes the correction $\exp(\sigma^2 / 2)$ must be
+given without it. `units` gives the units of AGB in the allometry, `"kg"` or
+`"Mg"`. An allometry which uses height (`H`) needs a local height-diameter
+model. The uncertainty in the coefficients can also be propagated, with
+`draws` or `vcov`, or with a model fitted with `brms`, see `agbCustom()`.
+
+The example data have no local allometry, so to illustrate the format,
+Equation 4 of @Chave2014 is written here as a custom allometry. Its
+coefficient, 0.0673, includes the correction, so it is given as
+$0.0673 / \exp(0.357^2 / 2) = 0.0632$. The mean AGB from this allometry
+should match that from `BIOMASS::computeAGB()` above:
 
 ```{r}
-```
-:::
+# Local AGB allometry, see `agb_custom` in param.yaml
+agb_custom <- if (!is.null(param$agb_custom)) {
+  param$agb_custom
+} else {
+  list(
+    formula = "a * (WD * D^2 * H)^b",
+    parameters = list(a = 0.0632, b = 0.976),
+    sigma = 0.357,
+    link = "log",
+    units = "kg",
+    reference = "Chave et al. (2014) Eq. 4")
+}
+agb_allom_custom <- agbCustom(agb_custom)
+agb_allom_custom$description
 
-## Filter stem data 
+# Mean AGB (Mg) of each tree from the custom allometry, compared with the
+# estimate above. The allometry uses height, so this needs a local
+# height-diameter model
+if (param$height_method != "regional") {
+  agb_Mg_custom <- agbAllomMean(agb_allom_custom,
+    D = tree$diam_eq_cm,
+    H = heightPredict(tree$diam_eq_cm, height_mod),
+    WD = tree$meanWD)
+  summary(agb_Mg_custom / tree$agb_Mg)
+}
+```
+
+## Filter stem data
 
 `05_record_fil.R`
 

@@ -104,6 +104,23 @@ growthChoices <- function(in_table, selected = NULL) {
     "Other growth forms" = as.list(other))
 }
 
+# Whether a C++ toolchain works, which the height-diameter model fitted with
+# brms needs, checked by compiling a small C file the first time it is asked.
+# An option of RStudio which offers to install the tools is not used. If
+# pkgbuild is not installed, the toolchain is assumed to work
+appToolchain <- local({
+  ok <- NULL
+  function() {
+    if (is.null(ok)) {
+      op <- options(buildtools.check = NULL)
+      on.exit(options(op))
+      ok <<- !requireNamespace("pkgbuild", quietly = TRUE) ||
+        isTRUE(tryCatch(pkgbuild::has_build_tools(debug = FALSE), error = function(e) TRUE))
+    }
+    ok
+  }
+})
+
 # Allometries which stems can name in `agb_allometry` in the stem table, see
 # `agb_allometries` in ./func.R
 app_builtin_allom <- local({
@@ -285,16 +302,19 @@ dirInput <- function(id, label) {
       title = "Choose a folder on this computer"))
 }
 
-pageFoot <- function(id, run_label = NULL) {
+# The button which runs the step of a page is above the results of the step,
+# and the buttons to move between pages are at the bottom of the page, below
+# the results and anything else given in `...`
+pageFoot <- function(id, run_label = NULL, ...) {
   tagList(
+    if (!is.null(run_label)) div(class = "page-foot",
+      actionButton(paste0("go_", id), run_label, class = "btn-primary")),
+    uiOutput(paste0("res_", id)),
+    ...,
     div(class = "page-foot",
       if (id != "data") actionButton(paste0("back_", id), "Back", class = "btn-outline-secondary"),
-      if (!is.null(run_label)) actionButton(paste0("go_", id), run_label,
-        class = "btn-primary"),
-      if (!id %in% c("run", "results")) actionButton(paste0("next_", id),
-        if (is.null(run_label)) "Continue" else "Continue without running",
-        class = if (is.null(run_label)) "btn-primary" else "btn-outline-primary")),
-    uiOutput(paste0("res_", id)))
+      if (!id %in% c("run", "results")) actionButton(paste0("next_", id), "Continue",
+        class = if (is.null(run_label)) "btn-primary" else "btn-outline-primary")))
 }
 
 hint <- function(...) p(class = "text-muted small", ...)
@@ -334,6 +354,10 @@ L <- function(label, id, req = FALSE) {
       `aria-label` = "Help", "?"),
     app_help[[id]], placement = "right"))
 }
+
+# Note at the top of a page which has inputs filled from a parameters file
+# which was loaded, see `output$file_note_*` in the server
+fileNote <- function(id) uiOutput(paste0("file_note_", id))
 
 # Endpoint of the World Flora Online API, the default of BIOMASS
 app_wfo_uri <- "https://list.worldfloraonline.org/gql.php"
@@ -385,6 +409,35 @@ ui <- page_sidebar(
       var bar = box.querySelector('.progress');
       if (bar) bar.style.visibility = 'hidden';
     });
+    // Mark the inputs filled from a parameters file which was loaded, beside
+    // their label. The marks which could be placed are reported back
+    Shiny.addCustomMessageHandler('file_mark', function(x) {
+      document.querySelectorAll('.from-file[data-for]').forEach(function(e) { e.remove(); });
+      var done = [];
+      (x.ids || []).forEach(function(id) {
+        var lab = document.getElementById(id + '-label');
+        if (!lab || lab.classList.contains('shiny-label-null')) {
+          var el = document.getElementById(id);
+          var box = el ? el.closest('.checkbox') : null;
+          lab = box ? box.querySelector('label span') : null;
+        }
+        if (!lab) return;
+        var m = document.createElement('span');
+        m.className = 'from-file';
+        m.setAttribute('data-for', id);
+        m.title = 'Filled from the parameters file which was uploaded';
+        m.textContent = 'param.yaml';
+        lab.appendChild(m);
+        done.push(id);
+      });
+      Shiny.setInputValue('file_marked', {ids: done, n: x.n}, {priority: 'event'});
+    });
+    Shiny.addCustomMessageHandler('file_unmark', function(ids) {
+      [].concat(ids).forEach(function(id) {
+        document.querySelectorAll('.from-file[data-for=\"' + id + '\"]')
+          .forEach(function(e) { e.remove(); });
+      });
+    });
     Shiny.addCustomMessageHandler('page_top', function(x) {
       setTimeout(function() {
         window.scrollTo(0, 0);
@@ -398,6 +451,10 @@ ui <- page_sidebar(
     .step-link:hover { background: rgba(31, 111, 80, 0.08); }
     .step-link.active { background: rgba(31, 111, 80, 0.16); font-weight: 600; }
     .step-mark { display: inline-block; width: 1.4em; color: #1f6f50; }
+    .from-file { display: inline-block; margin-left: 0.5em; padding: 0 0.45em;
+      border-radius: 0.6em; background: #e9ecef; color: #5c636a;
+      font-size: 0.75em; font-weight: 400; white-space: nowrap;
+      vertical-align: middle; }
     .help-mark { display: inline-block; width: 1.25em; height: 1.25em;
       line-height: 1.25em; margin-left: 6px; border-radius: 50%;
       background: #1f6f50; color: #fff; font-size: 0.75em; font-weight: 700;
@@ -427,6 +484,11 @@ ui <- page_sidebar(
     /* The list of a dropdown is drawn over the edge of its box, not cut by it */
     .card.bslib-card, .card.bslib-card > .card-body { overflow: visible !important; }
     .selectize-dropdown { z-index: 1060; }
+    /* Page titles stand apart from the sub-headings of a page */
+    .tab-pane > h3 { font-size: 1.9rem; font-weight: 600; padding-bottom: 0.4rem;
+      margin-bottom: 1rem; border-bottom: 1px solid var(--bs-border-color); }
+    .tab-pane > h4, .tab-pane > .shiny-panel-conditional > h4 { margin-top: 1.5rem; }
+    .tab-pane > h3 + h4 { margin-top: 0; }
     .accordion-button.collapsed .accordion-title::after { content: ' (Click to expand)'; color: var(--bs-secondary-color); font-size: 0.875em; }
   "))),
   sidebar = sidebar(width = 270,
@@ -438,19 +500,36 @@ ui <- page_sidebar(
 
     nav_panel_hidden("data",
       h3("Data"),
+      h4("Introduction"),
       p("This app guides you through processing tree inventory data",
         "from one acquisition of a single GEO-TREES site, to estimate above-ground",
         "biomass density (AGBD) with uncertainty. Every choice you make",
         "is saved to a parameters file, ", code("param.yaml"), "so the run can be reproduced",
         "exactly either within or outside the app."),
+      p("There are four ways to start, all on this page:"),
+      tags$ul(
+        tags$li("Upload an existing parameters file (", code("param.yaml", .noWS = "outside"), "), to start from the",
+          "choices of an earlier run. The data tables are then read from the",
+          "raw data directory named in the file, if they are found there."),
+        tags$li("Upload data tables as .csv files in the GEO-TREES L0 format,",
+          "one file for each table. Templates for each table can be downloaded",
+          "with", strong("Download templates", .noWS = "after"), "."),
+        tags$li("Load example data with", strong("Use example data", .noWS = "after"), ",",
+          "to try the app on one 25 ha plot without preparing any files."),
+        tags$li("Format tables which are not in the GEO-TREES format with",
+          strong("Format raw data", .noWS = "after"), ", by choosing which column holds each",
+          "variable. The formatted tables are then listed as if they had been uploaded.")), 
       p(class = "text-muted small", span(class = "req", "*"), " mandatory fields"),
-      card(card_header("Start from an existing parameters file (optional)"),
+      h4("Upload existing parameters file"),
+      card(
         p("A", code("param.yaml"), "file keeps track of the choices specified for a given",
           "run, which can then be exported to reproduce future runs exactly."),
         fileInput("load_upload", "Upload param.yaml file",
           accept = c(".yaml", ".yml"), width = "100%"),
         uiOutput("load_summary")),
-      card(card_header("Where files are kept"),
+      h4("Workspace and data folders"),
+      card(
+        fileNote("data"),
         p("Specify a workspace folder for the app to store uploaded parameters, raw data tables and outputs."),
         div(class = "dir-input",
           textInput("workspace", "Workspace", app_ws, width = "100%"),
@@ -462,12 +541,7 @@ ui <- page_sidebar(
         uiOutput("site_paths")),
       uiOutput("data_mode"),
       conditionalPanel("output.upload_mode == 'app'",
-        card(card_header("Tables in another format (optional)"),
-          p("If the raw data tables are not in the GEO-TREES format",
-            "it can be formatted here first. The",
-            "tables which are made are then listed below, as if they had been uploaded."),
-          div(actionButton("raw_open", "Format raw data", class = "btn-outline-primary")),
-          uiOutput("raw_note")),
+        h4("Upload data tables in GEO-TREES format"),
         p("Upload data tables as .csv files, in the",
           "GEO-TREES L0 data format. Plot metadata, GNSS survey points, and stem",
           "measurement tables are required."),
@@ -481,7 +555,14 @@ ui <- page_sidebar(
               hint(app_tables[[i]]$help),
               fileInput(paste0("up_", i), NULL, accept = ".csv", width = "100%"),
               uiOutput(paste0("up_status_", i)))
-          })))),
+          }))),
+        h4("Format raw data tables"),
+        card(
+          p("If the raw data tables are not in the GEO-TREES format",
+            "they can be formatted here first. The",
+            "tables which are made are then listed above, as if they had been uploaded."),
+          div(actionButton("raw_open", "Format raw data", class = "btn-outline-primary")),
+          uiOutput("raw_note"))),
       pageFoot("data")),
 
     # Pages to format raw tables, opened from the Data page, see ./raw_ui.R
@@ -489,6 +570,7 @@ ui <- page_sidebar(
 
     nav_panel_hidden("site",
       h3("Site and acquisition"),
+      fileNote("site"),
       card(card_header("Acquisition"),
         layout_columns(col_widths = c(4, 4, 4),
           textInput("site_id", L("Site ID", "site_id", req = TRUE), "", placeholder = "e.g. PanamaCanal"),
@@ -506,11 +588,12 @@ ui <- page_sidebar(
 
     nav_panel_hidden("stems",
       h3("Stem selection"),
+      fileNote("stems"),
       p("Which stems are used to estimate AGB density. By default, only",
         "living and standing stems are included."),
       accordion(open = FALSE, class = "mb-3", accordion_panel("How stem codes are used",
-        p("The ", code("code"), " column of the stem measurement table describes the state of each stem",
-          ", with one letter for each code, concatenated together, e.g. ", code("AS"),
+        p("The ", code("code"), " column of the stem measurement table describes the state of each stem, with",
+          "one letter for each code, concatenated together, e.g. ", code("AS"),
           " for a stem which is alive and standing. Stems require both ", code("A"), 
           " and ", code("S"), " by default to be included in AGB density estimates. Codes are capital letters."),
         tags$table(class = "table table-sm",
@@ -541,6 +624,7 @@ ui <- page_sidebar(
 
     nav_panel_hidden("taxa",
       h3("Taxonomy"),
+      fileNote("taxa"),
       p("The taxonomic names of stem, height and wood density measurements are",
         "matched to the", a("World Flora Online", href = "https://worldfloraonline.org/",
           target = "_blank", rel = "noopener", .noWS = "after"), ", to correct spelling and replace",
@@ -572,11 +656,11 @@ ui <- page_sidebar(
           "step is run. They are then listed below, where you can choose among",
           "the candidates of each one. The choices are saved with the raw",
           "data and used by every later run.")),
-      pageFoot("taxa", "Match taxonomic names"),
-      uiOutput("taxa_pick")),
+      pageFoot("taxa", "Match taxonomic names", uiOutput("taxa_pick"))),
 
     nav_panel_hidden("wd",
       h3("Wood density"),
+      fileNote("wd"),
       p("Each stem is given a wood density based on its accepted taxonomic name, at the",
         "lowest taxonomic level available: species, genus, family,",
         "or the plot-level mean."),
@@ -594,6 +678,7 @@ ui <- page_sidebar(
 
     nav_panel_hidden("height",
       h3("Height"),
+      fileNote("height"),
       card(
         radioButtons("height_method", L("Stem height", "height_method"),
           c("No height model: the allometry uses the climate of the site (Chave et al. 2014, Eq. 7)" = "regional",
@@ -615,7 +700,8 @@ ui <- page_sidebar(
             "a * D^b / (k + D^b)", "a = 57.1, b = 0.73, k = 21.79", sigma = 0.181,
             adv = c("vcov", "draws", "model")))),
       conditionalPanel("input.height_method != 'regional'",
-        pvUI("height", "Height against diameter")),
+        pvUI("height", "Height against diameter",
+          note = uiOutput("pv_height_note", inline = TRUE))),
       card(card_header("Taper correction"),
         selectInput("taper_method", L("Diameters measured above 1.3 m", "taper_method"),
           c("Not corrected" = "none",
@@ -638,6 +724,7 @@ ui <- page_sidebar(
 
     nav_panel_hidden("agb",
       h3("Biomass allometry"),
+      fileNote("agb"),
       card(
         radioButtons("agb_method", L("Allometry of the site", "agb_method"),
           c("Chave et al. (2014)" = "regional", "Another allometry" = "custom"),
@@ -666,12 +753,13 @@ ui <- page_sidebar(
 
     nav_panel_hidden("quad",
       h3("Plots and quadrats"),
+      fileNote("quad"),
       card(card_header("Quadrats"),
         layout_columns(col_widths = c(4, 4, 4),
           numericInput("quad_dim_x", L("Quadrat width, x (m)", "quad_dim", req = TRUE), 50, min = 1),
           numericInput("quad_dim_y", Req("Quadrat length, y (m)"), 50, min = 1),
           # A percentage on the page, a proportion in param.yaml
-          numericInput("quad_grid_tol", L("Plot area which can be discarded (%)", "quad_grid_tol", req = TRUE),
+          numericInput("quad_grid_tol", L("Largest share of a plot left outside the quadrat grid (%)", "quad_grid_tol", req = TRUE),
             10, min = 0, max = 100, step = 5)),
         radioButtons("quad_origin", L("Alignment of the quadrat grid in each plot", "quad_origin"),
           c("Centred" = "centre", "From the origin corner" = "corner",
@@ -713,6 +801,7 @@ ui <- page_sidebar(
 
     nav_panel_hidden("mc",
       h3("Uncertainty"),
+      fileNote("mc"),
       p("Errors in diameter, wood density, height and the allometry are",
         "propagated to quadrat AGB density by Monte Carlo simulation."),
       card(
@@ -728,6 +817,10 @@ ui <- page_sidebar(
         conditionalPanel("input.diam_error == 'field'",
           div(class = "eq-box",
             strong("Diameter measurement error in the repeat measurements"),
+            hint("Repeat measurements are given in the table of repeat diameter ",
+              "measurements on the Data page: stems measured a second time, independently, ",
+              "at the same point of measurement and within a year of the first measurement, not ",
+              "the measurements of another census. At least 30 usable pairs are needed."),
             uiOutput("diam_fit"),
             plotOutput("pv_diam_error", height = "340px"),
             hint("Each point is a stem measured twice. The error model is estimated ",
@@ -758,11 +851,12 @@ ui <- page_sidebar(
       uiOutput("yaml_path"),
       verbatimTextOutput("yaml"),
       div(class = "page-foot",
-        actionButton("back_run", "Back", class = "btn-outline-secondary"),
         actionButton("save_yaml", "Save param.yaml", class = "btn-outline-primary"),
         downloadButton("dl_yaml", "Download param.yaml", class = "btn-outline-primary"),
         actionButton("go_run", "Run the full pipeline", class = "btn-primary")),
-      uiOutput("repro")),
+      uiOutput("repro"),
+      div(class = "page-foot",
+        actionButton("back_run", "Back", class = "btn-outline-secondary"))),
 
     nav_panel_hidden("results",
       h3("Results"),
@@ -790,6 +884,8 @@ server <- function(input, output, session) {
     page = "data",
     # Parameters of a parameters file which was loaded
     base = NULL,
+    # Inputs which still show the mark of a value filled from that file
+    file_left = character(0),
     # Tables to upload: path and name of each file
     up = list(),
     # Process of the run, its log file, and what it runs
@@ -1041,16 +1137,16 @@ server <- function(input, output, session) {
     rv$data_tick
     out_dir <- d$ver_dir
     ver <- trimws(input$product_version %||% "")
-    # Where a relative path is
-    where <- function(path) {
-      if (grepl("^(/|~|[A-Za-z]:)", path)) "" else tagList(" in the workspace ", code(rv$ws))
+    # Full path: a relative path is in the workspace
+    full <- function(path) {
+      if (grepl("^(/|~|[A-Za-z]:)", path)) path else file.path(rv$ws, sub("^\\./", "", path))
     }
     raw_found <- dir.exists(d$indir)
     raw_msg <- if (uploadMode() == "script") {
-      tagList("The format script ", code(d$fmt), " reads the raw data in ", code(d$indir),
-        if (raw_found) ", which is found." else ", which is not found.")
+      tagList("The format script ", code(full(d$fmt)), " reads the raw data in ", code(full(d$indir), .noWS = "after"),
+        if (raw_found) ", which was found." else ", which was not found.")
     } else if (raw_found) {
-      tagList("The raw data directory ", code(d$indir), " was found", where(d$indir),
+      tagList("The raw data directory ", code(full(d$indir)), " was found",
         tags$ul(class = "mb-0", lapply(names(app_tables), function(i) {
           x <- app_tables[[i]]
           found <- file.exists(file.path(d$indir, x$file))
@@ -1058,36 +1154,35 @@ server <- function(input, output, session) {
           from_raw <- !found && i %in% names(rawSaved(d$indir))
           up <- !is.null(rv$up[[i]])
           tags$li(class = if (found || from_raw) "text-success" else if (!up && x$required) "text-danger",
-            if (found || from_raw) "\u2713 " else "\u2717 ", x$label, " (", code(x$file), ")",
-            if (from_raw && !up) tagList(": formatted from the raw tables, with ", code(app_raw_map))
-            else if ((found || from_raw) && up) ": a new upload replaces it when the data are saved"
-            else if (!found && up) ": uploaded, saved there when the data are saved"
-            else if (!found && x$required) ": missing, required"
-            else if (!found) ": not present, optional")
+            if (found || from_raw) "\u2713 " else "\u2717 ", x$label, " (", code(x$file, .noWS = "outside"),
+            if (from_raw && !up) tagList("): formatted from the raw tables, with ", code(app_raw_map))
+            else if ((found || from_raw) && up) "): a new upload replaces it when the data are saved"
+            else if (!found && up) "): uploaded, saved there when the data are saved"
+            else if (!found && x$required) "): missing, required"
+            else if (!found) "): not present, optional"
+            else ")")
         })))
     } else {
-      tagList("The raw data directory ", code(d$indir), " was not found", where(d$indir),
-        ". Upload raw data tables below or set the raw data directory above.")
+      tagList("The raw data directory ", code(full(d$indir)), " was not found.",
+        "Upload raw data tables below or set the raw data directory above.")
     }
     tagList(
-      hint("Parameters file: ", code(d$p_file), br(),
-        "Tables read from: ", code(d$indir), br(),
-        "Outputs written to: ", code(d$ver_dir), br(),
-        "Output files are named with the output version ", code(gsub("_", "-", ver)),
+      hint("Parameters file: ", code(full(d$p_file)), br(),
+        "Tables read from: ", code(full(d$indir)), br(),
+        "Outputs written to: ", code(full(d$ver_dir)), br(),
+        "Output files are named with the output version ", code(gsub("_", "-", ver), .noWS = "after"),
         if (grepl("_", ver)) ", with its underscores as hyphens"),
       div(class = paste("alert py-2 mb-2", if (raw_found) "alert-secondary" else "alert-warning"),
         raw_msg),
       div(class = "alert alert-secondary py-2",
-        "The output directory ", code(out_dir),
-        if (dir.exists(out_dir)) tagList(" is found", where(out_dir), ".")
-        else tagList(" is not found", where(out_dir), ", so will be created."),
-        if (basename(out_dir) != ver) tagList(" It is not named as the output version ",
-          code(ver), ". The run works with either name, but the same name makes ",
-          "the outputs easier to find.")))
+        "The output directory ", code(full(out_dir)),
+        if (dir.exists(out_dir)) " was found."
+        else " was not found, so will be created."))
   })
 
-  setInputs <- function(v) {
-    for (i in names(app_inputs)) {
+  # Fill the inputs with the values `v`, or only the inputs `ids`
+  setInputs <- function(v, ids = NULL) {
+    for (i in intersect(names(app_inputs), ids %||% names(app_inputs))) {
       val <- v[[i]]
       if (i == "quad_grid_tol" && is.numeric(val)) {
         val <- val * 100
@@ -1115,6 +1210,9 @@ server <- function(input, output, session) {
             next
           }
           id <- paste0(i, "_", j)
+          if (!is.null(ids) && !id %in% ids) {
+            next
+          }
           switch(app_eq_fields[[j]],
             text = updateTextInput(session, id, value = val),
             textarea = updateTextAreaInput(session, id, value = val),
@@ -1125,6 +1223,64 @@ server <- function(input, output, session) {
       }
     }
   }
+
+  # Inputs filled from a parameters file are marked beside their label, see
+  # the `file_mark` handler of the page. `value` is the value each was given,
+  # `armed` the inputs which have taken that value, `n` counts the files
+  file_mark <- new.env()
+  file_mark$value <- list()
+  file_mark$armed <- character(0)
+  file_mark$n <- 0
+  fileMark <- function(x) {
+    file_mark$value <- x
+    file_mark$armed <- character(0)
+    file_mark$n <- file_mark$n + 1
+    rv$file_left <- character(0)
+    session$sendCustomMessage("file_mark", list(ids = as.list(names(x)), n = file_mark$n))
+  }
+  # The marks which the page could place
+  observeEvent(input$file_marked, {
+    if (identical(as.numeric(input$file_marked$n), as.numeric(file_mark$n))) {
+      rv$file_left <- intersect(names(file_mark$value), unlist(input$file_marked$ids))
+    }
+  })
+  # A mark is removed once the value is changed. The input first has to take
+  # the value of the file, which happens after the page answers
+  observe({
+    left <- rv$file_left
+    for (i in left) {
+      same <- appSameValue(input[[i]], file_mark$value[[i]])
+      if (same) {
+        file_mark$armed <- union(file_mark$armed, i)
+      } else if (i %in% file_mark$armed) {
+        session$sendCustomMessage("file_unmark", list(i))
+        rv$file_left <- setdiff(isolate(rv$file_left), i)
+      }
+    }
+  })
+  # Number of marked inputs, at the top of each page
+  lapply(c("data", names(app_page_params)), function(pg) {
+    out_id <- paste0("file_note_", pg)
+    output[[out_id]] <- renderUI({
+      n <- sum(appInputPage(rv$file_left) %in% pg)
+      # Tables found through the file, on the Data page
+      nt <- if (pg == "data") length(fileTables()) else 0
+      if (n + nt == 0) {
+        return(NULL)
+      }
+      what <- c(
+        if (n > 0) paste0(n, if (n == 1) " field" else " fields", " on this page ",
+          if (n == 1) "was" else "were", " filled from the uploaded parameters file"),
+        if (nt > 0) paste0(nt, if (nt == 1) " table was" else " tables were",
+          " found in the raw data directory named in ",
+          if (n > 0) "it" else "the uploaded parameters file"))
+      p(class = "text-muted small", paste0(paste(what, collapse = ", and "), ", marked "),
+        span(class = "from-file", style = "margin-left: 0;", "param.yaml", .noWS = "after"),
+        paste0(". The mark is removed when the value is changed",
+          if (nt > 0) ", or the table is replaced or removed", "."))
+    })
+    outputOptions(output, out_id, suspendWhenHidden = FALSE)
+  })
 
   # Fill the app from a parameters file. `label` is its name, for messages
   loadParam <- function(file, label) {
@@ -1151,7 +1307,9 @@ server <- function(input, output, session) {
     rv$p_done <- NULL
     rv$full_done <- FALSE
     rv$up <- list()
-    setInputs(appParamValues(p))
+    vals <- appParamValues(p)
+    setInputs(vals)
+    fileMark(appFromFile(p, vals))
     showNotification(paste("Loaded", label), type = "message")
     if (length(chk$ignored) > 0) {
       showNotification(paste0(length(chk$ignored), if (length(chk$ignored) == 1) 
@@ -1163,6 +1321,22 @@ server <- function(input, output, session) {
   }
   observeEvent(input$load_upload, {
     loadParam(input$load_upload$datapath, input$load_upload$name)
+  })
+  # Remove the parameters file which was loaded. The inputs which still have
+  # the values of the file go back to their defaults, and inputs changed
+  # since keep their values. No file is deleted, and uploaded tables are kept
+  observeEvent(input$load_rm, {
+    left <- rv$file_left
+    rv$base <- NULL
+    rv$base_label <- NULL
+    rv$base_check <- NULL
+    fileMark(list())
+    setInputs(appParamValues(appParamDefault()), ids = left)
+    session$sendCustomMessage("file_reset", "load_upload")
+    # Site and acquisition IDs which were emptied are taken from the plot
+    # table again, if one was uploaded
+    rv$data_tick <- rv$data_tick + 1
+    showNotification("Removed the parameters file", type = "message")
   })
 
   # Pages whose choices are those of the file which was loaded
@@ -1192,7 +1366,9 @@ server <- function(input, output, session) {
     changed <- pages[!ff[pages]]
     ready <- !is.null(p) && dataReady()
     div(class = "alert alert-success mb-0",
-      strong("Loaded ", rv$base_label, ". "),
+      strong(paste0("Loaded ", rv$base_label, ".")),
+      actionLink("load_rm", "Remove", class = "btn btn-sm btn-outline-secondary ms-2 me-2 py-0",
+        title = "Remove this parameters file"),
       "Pages marked ",
       span(class = "step-mark", "\u25cf"), " in the list on the left have been completed ",
       "using the choices in param.yaml.",
@@ -1205,11 +1381,11 @@ server <- function(input, output, session) {
           }, error = function(e) appUserMsg(conditionMessage(e)))),
         if (!is.null(p) && !dataReady()) tags$li(
           "Skip to Review and run appears once the required tables are found, ",
-          "see Where files are kept below."),
+          "see Workspace and data folders below."),
         if (length(changed) > 0) tags$li("You have changed: ",
-          paste(vapply(app_pages[changed], `[[`, character(1), "title"), collapse = ", "), "."),
+          paste0(paste(vapply(app_pages[changed], `[[`, character(1), "title"), collapse = ", "), ".")),
         if (length(chk$added) > 0) tags$li("Not in the file, so set to their default: ",
-          paste(chk$added, collapse = ", "), "."),
+          paste0(paste(chk$added, collapse = ", "), ".")),
         if (length(chk$ignored) > 0) tags$li(class = "text-danger",
           strong("Not valid, ignored: "), "these entries of the file are not used, ",
           "and are not written to the parameters file which the app saves.",
@@ -1271,9 +1447,12 @@ server <- function(input, output, session) {
         }
       }
       if (draws && length(problems) == 0) {
-        return(div(class = "alert alert-info py-2", "The parameters are the columns of ",
-          code(adv("draws")), ", one row per draw, so the Parameters above are not used. ",
-          "The file is read when the step is run."))
+        return(div(class = "alert alert-info py-2", "A file of parameter draws was uploaded: ",
+          code(adv("draws"), .noWS = "after"), ". Each column of the file is a parameter of the ",
+          "formula, and each row is one set of values of the parameters, e.g. a draw from ",
+          "the posterior of a fitted model. These sets of values are used in place of the ",
+          "values in the Parameters box above, so that the uncertainty of ",
+          "the parameters is included in the estimates. The file is read when the step is run."))
       }
       if (length(problems) > 0) {
         return(div(class = "alert alert-danger py-2",
@@ -1282,9 +1461,9 @@ server <- function(input, output, session) {
       }
       div(class = "text-success small mb-2", "\u2713 The formula uses ",
         paste(intersect(names(vars), all.vars(str2lang(formula))), collapse = ", "),
-        " and the parameters ", paste(names(par), collapse = ", "), ".",
+        " and the parameters ", paste0(paste(names(par), collapse = ", "), "."),
         span(class = "text-muted", " Variables: ",
-          paste0(names(vars), ", ", vars, collapse = "; "), "."))
+          paste0(paste0(names(vars), ", ", vars, collapse = "; "), ".")))
     })
   }
   lapply(app_eq, function(i) {
@@ -1370,8 +1549,8 @@ server <- function(input, output, session) {
     }
     if (uploadMode() == "script") {
       div(class = "alert alert-info",
-        "This acquisition has its own format script, ", code(d$fmt),
-        ", which reads the raw data in ", code(d$indir),
+        "This acquisition has its own format script, ", code(d$fmt, .noWS = "after"),
+        ", which reads the raw data in ", code(d$indir, .noWS = "after"),
         ". The app uses it, so there is nothing to upload. ",
         if (!dir.exists(d$indir)) strong("The raw data directory does not exist yet."))
     }
@@ -1415,6 +1594,20 @@ server <- function(input, output, session) {
     }
     NULL
   }
+  # Tables found in the raw data directory named in the parameters file which
+  # was loaded, rather than uploaded or found in another directory
+  fileTables <- reactive({
+    rv$data_tick
+    d <- dirs()
+    if (is.null(rv$base) || is.null(d) || uploadMode() == "script" ||
+      !appIsBaseRawDir(d$indir, rv$base)) {
+      return(character(0))
+    }
+    Filter(function(i) {
+      f <- tableFile(i)
+      !is.null(f) && !f$new
+    }, names(app_tables))
+  })
   hasTable <- function(i) {
     rv$data_tick
     uploadMode() == "script" || !is.null(tableFile(i))
@@ -1470,8 +1663,11 @@ server <- function(input, output, session) {
       div(class = "tab-status",
         lapply(many, function(j) div(class = "alert alert-danger py-2 mb-2",
           idMany(j, rv$plot_ids[[j]]))),
-        div(if (f$new) "To save: " else "Saved: ", code(basename(f$name)),
-          ", ", format(nrow(x), big.mark = ","), " rows",
+        div(if (f$new) "To save: " else "Saved: ", code(basename(f$name), .noWS = "after"),
+          ", ", format(nrow(x), big.mark = ","), if (nrow(x) == 1) " row" else " rows",
+          if (i %in% fileTables()) span(class = "from-file", `data-table` = i,
+            title = "Found in the raw data directory named in the parameters file which was uploaded",
+            "param.yaml"),
           actionLink(paste0("up_rm_", i), "Remove", class = "btn btn-sm btn-outline-secondary ms-2 py-0",
             title = "Remove this table")),
         if (length(need) > 0) div(class = "text-danger",
@@ -1523,20 +1719,20 @@ server <- function(input, output, session) {
       val <- found[[i]]
       now <- trimws(input[[i]] %||% "")
       if (length(val) == 0) {
-        div(class = "text-warning-emphasis", "The plot table has no ", code(i),
+        div(class = "text-warning-emphasis", "The plot table has no ", code(i, .noWS = "after"),
           if (nzchar(now)) tagList(": ", code(now), " is used.")
-          else ". Enter the ", label[[i]], " above.")
+          else tagList(". Enter the ", label[[i]], " above."))
       } else if (length(val) > 1) {
         div(class = "alert alert-danger py-2", idMany(i, val))
       } else if (!appIdOk(val)) {
-        div(class = "text-danger", "The ", code(i), " of the plot table, ", code(val),
+        div(class = "text-danger", "The ", code(i), " of the plot table, ", code(val, .noWS = "after"),
           ", has characters other than letters, numbers and hyphens.")
       } else if (identical(now, val)) {
-        div(class = "text-success", "\u2713 The ", label[[i]], " is ", code(val),
+        div(class = "text-success", "\u2713 The ", label[[i]], " is ", code(val, .noWS = "after"),
           ", as in the plot table.")
       } else {
         div(class = "text-warning-emphasis", "The plot table has ", code(i), " ",
-          code(val), ". You have entered ", code(now), ". Check this value is correct.")
+          code(val, .noWS = "after"), ". You have entered ", code(now, .noWS = "after"), ". Check this value is correct.")
       }
     })
   })
@@ -1688,11 +1884,11 @@ server <- function(input, output, session) {
           tags$ul(lapply(basename(dest[changed]), tags$li))),
         if (length(gone) > 0) tagList(
           p("These tables were removed on the Data page, and will be deleted from ",
-            code(d$indir), ":"),
+            code(d$indir, .noWS = "after"), ":"),
           tags$ul(lapply(basename(gone), tags$li))),
         p("This is fine while the data are still being prepared. If ",
           "outputs made from the earlier tables are in use, cancel, and set a ",
-          "new raw data directory under Where files are kept on the Data page instead, e.g. L0/v2, so those outputs ",
+          "new raw data directory under Workspace and data folders on the Data page instead, e.g. L0/v2, so those outputs ",
           "can still be reproduced."),
         footer = tagList(modalButton("Cancel"),
           actionButton("replace_ok", if (any(changed)) "Replace them" else "Delete them",
@@ -1780,8 +1976,8 @@ server <- function(input, output, session) {
   # The codes of the stem table, with what is done with their stems
   output$code_list <- renderUI({
     if (!isTRUE(rv$stem_known)) {
-      return(hint("The codes of the stem table are listed here once it is uploaded",
-        if (uploadMode() == "script") ", or the data are checked", "."))
+      return(hint(paste0("The codes of the stem table are listed here once it is uploaded",
+        if (uploadMode() == "script") ", or the data are checked", ".")))
     }
     if (is.null(rv$codes)) {
       return(NULL)
@@ -1815,11 +2011,11 @@ server <- function(input, output, session) {
       if (nrow(bad) > 0) div(class = "alert alert-warning py-2",
         strong(format(sum(bad$n_stem), big.mark = ","), " stem records"), 
         " have letters which are not codes: ", 
-        paste(unique(unlist(strsplit(bad$unknown, ", "))), collapse = ", "), 
-        ". They are ignored, so check that these stems are coded as you mean, see ",
+        paste0(paste(unique(unlist(strsplit(bad$unknown, ", "))), collapse = ", "), 
+        ". They are ignored, so check that these stems are coded as you mean, see "),
         "\"How stem codes are used\" above."),
       if (sum(x$n_stem[x$included]) == 0) div(class = "alert alert-danger py-2",
-        "No stem has both ", code("A"), " and ", code("S"), 
+        "No stem has both ", code("A"), " and ", code("S", .noWS = "after"), 
         ", so no stem would count in AGB density."))
   })
 
@@ -1835,7 +2031,7 @@ server <- function(input, output, session) {
     al <- rv$allom
     if (!isTRUE(rv$stem_known)) {
       return(hint("The values of agb_allometry are listed here once the stem ",
-        "table is uploaded", if (uploadMode() == "script") ", or the data are checked", "."))
+        paste0("table is uploaded", if (uploadMode() == "script") ", or the data are checked", ".")))
     }
     if (length(al) == 0) {
       return(info("No stem in the stem table has a value in agb_allometry, ",
@@ -1948,13 +2144,13 @@ server <- function(input, output, session) {
       "This is smaller than the measurement threshold (meas_diam_min_cm) of ",
       if (all(above)) "every plot" else paste(sum(above), "of", length(thr), "plots"),
       " in the plot table: ",
-      paste(vapply(names(by_thr), function(i) {
+      paste0(paste(vapply(names(by_thr), function(i) {
         ids <- by_thr[[i]]
         paste0(i, " cm in ", paste(utils::head(ids, 4), collapse = ", "),
           if (length(ids) > 4) paste0(" and ", length(ids) - 4, " more"))
       }, character(1)), collapse = "; "),
       ". Smaller stems were not measured there, so the threshold of the plot is used for ",
-      if (sum(above) == 1) "that plot" else "those plots", ".")
+      if (sum(above) == 1) "that plot" else "those plots", "."))
   })
 
   output$pv_stems <- renderPlot({
@@ -1982,8 +2178,18 @@ server <- function(input, output, session) {
     if (input$height_method == "custom" && is.null(eq)) {
       return(appPvEmpty("A fitted model, or an equation with a file of draws, can't be drawn here."))
     }
-    appPreviewHeight(eq, pvHeightMeas(), pvDiamMax())
+    fits <- if (input$height_method == "field") pvHeightFits()
+    appPreviewHeight(eq, pvHeightMeas(), pvDiamMax(), fits)
   }, res = 96)
+  # Least-squares fits of the forms of model chosen, for the figure only
+  pvHeightFits <- reactive({
+    form <- input$height_field %||% "best"
+    appHeightFits(pvHeightMeas(), if (form == "best") names(app_height_forms) else form)
+  })
+  output$pv_height_note <- renderUI({
+    req(input$height_method == "field")
+    appHeightFitsNote(pvHeightFits(), input$height_field %||% "best")
+  })
 
   output$pv_agb <- renderPlot({
     models <- list()
@@ -2098,7 +2304,7 @@ server <- function(input, output, session) {
       div(class = "pt-tip", style = paste0("left:", round(css$x + 14), "px; top:",
         round(css$y + 14), "px;"),
         "Plot ", tags$b(x$plot_id), tags$br(),
-        "Stem ", tags$b(x$stem_id), if (!identical(x$tree_id, x$stem_id))
+        "Stem ", tags$b(x$stem_id, .noWS = "after"), if (!identical(x$tree_id, x$stem_id))
           tagList(", tree ", tags$b(x$tree_id)), tags$br(),
         if (!is.na(x$taxon_name)) tagList(tags$i(x$taxon_name), tags$br()),
         signif(x$diam_cm, 4), " cm, ", signif(x$value, 4),
@@ -2136,7 +2342,7 @@ server <- function(input, output, session) {
       if (has_stem && length(gf) == 0) info(
         "The stem table has no values in growth_form, so this choice has no effect."),
       if (has_stem && length(gf) > 0) hint("Growth forms in the stem table: ",
-        paste(sort(gf), collapse = ", "), ".",
+        paste0(paste(sort(gf), collapse = ", "), "."),
         if (length(absent) > 0) paste0(" Not in the stem table, so with no effect: ",
           paste(absent, collapse = ", "), ".")))
   })
@@ -2171,7 +2377,7 @@ server <- function(input, output, session) {
       strong(format(length(n), big.mark = ","), " taxonomic names"), " across all tables. ",
       if (is.na(cached)) "The example data come with their matches, so no internet connection is needed."
       else if (cached > 0) tagList(format(cached, big.mark = ","),
-        " names matched in earlier runs are kept in ", code(wfo), ".")
+        " names matched in earlier runs are kept in ", code(wfo, .noWS = "after"), ".")
       else "None have been matched before, so this step needs an internet connection.")
   })
 
@@ -2358,7 +2564,7 @@ server <- function(input, output, session) {
     tagList(
       if (!is.null(x$error)) div(class = "alert alert-danger py-2", x$error),
       if (is.null(x$error) && n == 0) note("World Flora Online has no candidates for ",
-        code(x$key), ". If you know the name it should be, look it up at ",
+        code(x$key, .noWS = "after"), ". If you know the name it should be, look it up at ",
         a("list.worldfloraonline.org", href = "https://list.worldfloraonline.org",
           target = "_blank"), " and enter its WFO ID."),
       if (n > 0) radioButtons("taxa_choice", paste0("Candidates for \"", x$key, "\", closest first"),
@@ -2410,9 +2616,9 @@ server <- function(input, output, session) {
     un <- taxaUn()
     div(class = "alert alert-info mb-0",
       strong(length(ch)), if (length(ch) == 1) " choice is" else " choices are",
-      " saved in ", code(wfoPath()), ", and used when the step is run again:",
+      " saved in ", code(wfoPath(), .noWS = "after"), ", and used when the step is run again:",
       tags$ul(lapply(names(ch), function(k) tags$li(
-        paste(unique(un$name[un$key == k]), collapse = ", "), ": ", ch[[k]],
+        paste0(paste(unique(un$name[un$key == k]), collapse = ", "), ": ", ch[[k]]),
         actionLink(paste0("taxa_undo_", match(k, names(ch))), "undo", class = "ms-2")))),
       actionButton("taxa_rerun", "Match taxonomic names again", class = "btn-primary"))
   })
@@ -2483,9 +2689,18 @@ server <- function(input, output, session) {
     }
   })
   output$height_note <- renderUI({
-    if (input$height_method == "field" && !hasTable("height")) {
-      note("No height-diameter table has been uploaded, so this choice will fail.")
-    }
+    tagList(
+      if (input$height_method == "field" && !hasTable("height")) {
+        note("No height-diameter table has been uploaded, so this choice will fail.")
+      },
+      if (input$height_method == "field" && !appToolchain()) {
+        note("No working C++ toolchain was found on this computer, so this choice will ",
+          "fail: the model is fitted with brms, which compiles it. On macOS this is the ",
+          "Xcode command line tools (xcode-select --install), for the same architecture ",
+          "as R, i.e. arm64 on Apple Silicon; on Windows, Rtools; on Linux, a C++ ",
+          "compiler and make. The app needs to be restarted after the toolchain is installed. ",
+          "The other choices of stem height need no compilation.")
+      })
   })
   output$diam_note <- renderUI({
     if (input$diam_error == "field" && !hasTable("stem_dup")) {
@@ -2574,7 +2789,7 @@ server <- function(input, output, session) {
     if (x$n_exact == x$n) {
       return(info("Quadrats of this size fill ", if (x$n == 1) "the plot" else
         paste0("each of the ", x$n, " plots"), " exactly, so the alignment of the grid and ",
-        "the plot area which can be left out have no effect."))
+        "the largest share of a plot left outside the grid have no effect."))
     }
     NULL
   })
@@ -2633,7 +2848,7 @@ server <- function(input, output, session) {
           "Choose another fit, the RMS errors, or a standard deviation."))
       }
       return(info("Standard deviation of a GNSS point, in each of easting and northing: ",
-        strong(sd_txt(r$sd)), paste0(", from the distances of the points to the ", app_poly_label[[m]], 
+        strong(sd_txt(r$sd), .noWS = "after"), paste0(", from the distances of the points to the ", app_poly_label[[m]], 
         " fit, pooled over the plots (", df, " degrees of freedom). It is used for every corner of the fitted plots."),
         if (m == "procrustes") paste(" With Procrustes this includes departures of a plot",
           "from its field dimensions, so it overestimates the error."),
@@ -2645,7 +2860,7 @@ server <- function(input, output, session) {
     if (is.null(x$rms) || is.na(x$rms$sd)) {
       return(div(class = "alert alert-warning py-2",
         "No GNSS point used in the fit has ", code("rover_easting_rms_m"), " and ",
-        code("rover_northing_rms_m"), ", so this choice would stop the step."))
+        code("rover_northing_rms_m", .noWS = "after"), ", so this choice would stop the step."))
     }
     p <- x$rms$plots
     info("Standard deviation of a GNSS point in each plot, from the RMS errors of its points. ",
@@ -2662,19 +2877,21 @@ server <- function(input, output, session) {
     x <- tryCatch(appInfoWd(stem, wd), error = function(e) NULL)
     req(x)
     rest <- x$n - x$n_sp - x$n_gen
-    info("The wood density table has ", num0(x$n_wd), " names. Of ", num0(x$n), 
-      " live standing stems:",
+    info("Of the ", num0(x$n), " live standing stems in the stem table, compared with the ",
+      num0(x$n_wd), " taxonomic names in the wood density table (percentages are of the ",
+      "live standing stems):",
       tags$ul(class = "mb-1",
-        tags$li(strong(num0(x$n_sp)), pct(x$n_sp, x$n), paste0(" have a name which is in the table (", 
-          x$taxa_sp, " names)")),
+        tags$li(strong(num0(x$n_sp)), pct(x$n_sp, x$n), paste0(" have a taxonomic name",
+          "in the wood density table. These stems have ", num0(x$taxa_sp), " different names.")),
         tags$li(strong(num0(x$n_gen)), pct(x$n_gen, x$n), 
-          paste0(" have only their genus in the table (", x$taxa_gen, " names)",
-            if (input$wd_method == "local") ", and take the mean of its species")),
-        tags$li(strong(num0(rest)), pct(rest, x$n), " have neither, and take ",
-          if (input$wd_method == "local") "the mean of their family, or of all species, in the table" else
-            "their value from the global database")),
-      span(class = "text-muted", "From the names as written in the tables. The step ",
-        "compares names after they are matched to World Flora Online, so its numbers can differ."))
+          paste0(" have a name not in the wood density table, but whose genus is. ",
+            "These stems have ", num0(x$taxa_gen), " different names",
+            if (input$wd_method == "local") paste(", and take the mean of the species of",
+              "their genus in the wood density table, if it has at least two measurements"), ".")),
+        tags$li(strong(num0(rest)), pct(rest, x$n), paste0(" have no name, or a name where neither ",
+          "genus nor species are in the wood density table, and take ",
+          if (input$wd_method == "local") "the mean of their family, or of all species, in the wood density table" else
+            "their value from the Global Wood Density Database", "."))))
   })
   output$height_info <- renderUI({
     stem <- pvStem()
@@ -2693,7 +2910,7 @@ server <- function(input, output, session) {
       if (x$n < 30) div(class = "alert alert-warning py-2", 
         "With so few measurements the model is poorly constrained."),
       if (x$n_above > 0) div(class = "alert alert-warning py-2",
-        "The height of stems above ", round(x$d_range[2], 1), " cm, up to ", 
+        "The height of stems above ", round(x$d_range[2], 1), " cm diameter, up to ", 
         round(x$d_max_stem, 1), " cm, is extrapolated from the model."))
   })
   output$multi_info <- renderUI({
@@ -2763,7 +2980,7 @@ server <- function(input, output, session) {
     sp_none <- input$taper_method %in% c("cushman2014", "custom") &&
       nzchar(trimws(input$taper_species %||% "")) && isTRUE(x$n_sp == 0)
     info(head,
-      if (sp_none) tagList("None of these stems has a name which is in the species terms, ",
+      if (sp_none) tagList("None of these stems has a name listed in the species terms, ",
         "so the species terms have no effect. "), "Their diameters increase by ", strong(paste0(format(round(stats::median(inc, na.rm = TRUE), 1), nsmall = 1), "%")),
       paste0(" at the median, and up to ", format(round(max(inc, na.rm = TRUE), 1), nsmall = 1), "%. "),
       span(class = "text-muted", 
@@ -2816,10 +3033,10 @@ server <- function(input, output, session) {
         tags$tbody(
           tags$tr(tags$td("Standard deviation of one measurement"),
             tags$td(strong(format(signif(fit$a, 3), scientific = FALSE), " + ", 
-              format(signif(fit$b, 3), scientific = FALSE), " \u00d7 D cm"), ": ",
+              format(signif(fit$b, 3), scientific = FALSE), " \u00d7 D cm", .noWS = "after"), ": ",
               paste0(sd_at(d_eg), " cm for a stem of ", d_eg, " cm", collapse = ", "))),
           tags$tr(tags$td("Large errors"),
-            tags$td(format(signif(100 * fit$p_large, 2)), "% of measurements, with a ",
+            tags$td(paste0(format(signif(100 * fit$p_large, 2)), "% of measurements, with a "),
               "standard deviation of ", format(signif(fit$sd_large, 3)), " cm",
               if (fit$large) " (estimated from the measurements)" else 
                 " (from Chave et al. 2004, as fewer than 200 pairs can be used)")),
@@ -2835,7 +3052,7 @@ server <- function(input, output, session) {
       {
         dmax <- pvDiamMax()
         if (!is.null(dmax) && dmax > fit$D_range[2]) div(class = "alert alert-warning py-2",
-          "The largest stem (", round(dmax, 1), " cm) is larger than the largest stem ",
+          paste0("The largest stem (", round(dmax, 1), " cm) is larger than the largest stem "),
           "measured twice, so the error is extrapolated for large stems.")
       })
   })
@@ -2904,14 +3121,14 @@ server <- function(input, output, session) {
         appParamDiffers(d$p_file, tmp)
       }, error = function(e) file.exists(d$p_file))
       if (differs) {
-        what <- c(what, list(tags$li("The parameters file ", code(d$p_file), ".")))
+        what <- c(what, list(tags$li("The parameters file ", code(d$p_file, .noWS = "after"), ".")))
       }
     }
     n_out <- if (isTRUE(pending$save) || d$ver_dir %in% rv$own) 0 else
       appOutputsExisting(d$ver_dir)
     if (n_out > 0) {
       what <- c(what, list(tags$li("Outputs of an earlier run, ", n_out,
-        if (n_out == 1) " file" else " files", " in ", code(d$ver_dir), ". ",
+        if (n_out == 1) " file" else " files", " in ", code(d$ver_dir, .noWS = "after"), ". ",
         if (isTRUE(pending$full)) "A full run deletes all of them first." else
           "Each step which is run replaces its outputs.")))
     }
@@ -3128,14 +3345,14 @@ server <- function(input, output, session) {
     s <- appLogSummary(rv$log)
     tagList(
       if (rv$state == "running") div(class = "text-primary", lastStep(), " ..."),
-      if (rv$state == "cancelled") hint("The run was cancelled",
+      if (rv$state == "cancelled") hint(paste0("The run was cancelled",
         if (!is.null(rv$step_done)) paste0(" after ", appStepNames(rv$step_done, rv$step_done)),
-        ". The step which was running is run again next time."),
+        ". The step which was running will be run again next time.")),
       if (!is.null(s$error)) div(class = "alert alert-danger",
         strong("Error: "), tags$span(style = "white-space: pre-wrap;", s$error)),
       if (rv$state == "ok" && is.null(rv$run$from)) hint("Nothing needed to run."),
       if (rv$state == "ok" && !is.null(rv$run$from)) div(class = "text-success",
-        "Finished: ", paste(appStepNames(rv$run$from, rv$run$to), collapse = ", "), "."),
+        "Finished: ", paste0(paste(appStepNames(rv$run$from, rv$run$to), collapse = ", "), ".")),
       if (length(s$warnings) > 0) div(class = "alert alert-warning",
         strong(length(s$warnings), " warning(s):"),
         tags$ul(lapply(utils::head(s$warnings, 20), tags$li))))
@@ -3182,7 +3399,7 @@ server <- function(input, output, session) {
       div(style = "overflow-x: auto;", HTML(knitrTable(x))),
       hint("Each stem takes the estimate of its species if there is one, otherwise ",
         "of its genus, then its family. Stems with none of these take the mean of ",
-        "their plot. Counts are of every stem record, from ", code("stem_wd.csv"), "."))
+        "their plot. Counts are of every stem record, from ", code("stem_wd.csv", .noWS = "after"), "."))
   }
   knitrTable <- function(x) {
     x[] <- lapply(x, function(y) ifelse(is.na(y), "", htmltools::htmlEscape(as.character(y))))
@@ -3283,7 +3500,7 @@ server <- function(input, output, session) {
     tagList(
       div(class = "page-foot",
         downloadButton("dl_out", "Download the outputs (.zip)", class = "btn-primary")),
-      hint("Outputs: ", code(d$ver_dir), ". GEO-TREES datasets are in L1, L2 and L3."),
+      hint("Outputs: ", code(d$ver_dir, .noWS = "after"), ". GEO-TREES datasets are in L1, L2 and L3."),
       navset_card_tab(
         nav_panel("Site summary", tableUI(file.path(d$report_dir, "site_summary.csv"), 200)),
         nav_panel("Plots", tableUI(file.path(d$report_dir, "plot_summary.csv"), 200),

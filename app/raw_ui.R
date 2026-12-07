@@ -803,7 +803,7 @@ rawServer <- function(id, onDone, onBack, cols = NULL) {
       }
       differ <- length(init) > 0 && (is.na(first("plot_length_m")) || is.na(first("plot_width_m")))
       head <- p(length(ids), if (length(ids) == 1) " plot" else " plots", " in the stem table: ",
-        paste(utils::head(ids, 12), collapse = ", "), if (length(ids) > 12) ", ...")
+        paste0(paste(utils::head(ids, 12), collapse = ", "), if (length(ids) > 12) ", ..."))
       if (all(c("plot_length_m", "plot_width_m") %in% names(tab))) {
         show <- tab[tab$plot_id %in% ids, , drop = FALSE]
         names(show) <- c(plot_id = "Plot", plot_length_m = "Length (m)", plot_width_m = "Width (m)",

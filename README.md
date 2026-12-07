@@ -241,7 +241,7 @@ Requirements:
 
 - **R 4.5 or later**, from <https://cloud.r-project.org>
 - **Internet connection** for the first run of a site. Taxonomic names are matched to World Flora Online, and climate layers are downloaded.
-- **Optional, C++ toolchain**, to fit local height-diameter models. Install [Rtools](https://cran.r-project.org/bin/windows/Rtools/) on Windows, or run `xcode-select --install` in a terminal on macOS.
+- **Optional, C++ toolchain**, to fit local height-diameter models (`height_method: "field"`), which `brms` compiles. Install [Rtools](https://cran.r-project.org/bin/windows/Rtools/) on Windows, or run `xcode-select --install` in a terminal on macOS. On Apple Silicon the toolchain must be built for arm64, the architecture of R: an x86_64 toolchain gives errors such as `xcrun: error: unable to load libxcrun ... incompatible architecture`, and must be reinstalled. Without a working toolchain the height step stops with a message which says so, and the Height page of the app shows a warning. `height_method` `"regional"` and `"custom"` need no compilation.
 - **Latest release of this repository** from <https://github.com/GEO-TREES/INV_processing/releases>.
 
 Open R in the repository root and run once:

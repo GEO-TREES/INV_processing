@@ -253,13 +253,32 @@ if (nrow(height_obs) > 0) {
 p_height <- p_height +
   geom_point(data = height_pred_fig, aes(x = diam_cm, y = height_m_pred, 
     colour = "Predicted"), size = 0.6, alpha = 0.3, shape = 16)
+# The fitted model is drawn over the diameters of all stems in the figure: a
+# solid line within the diameters of the height measurements, dashed where
+# heights are extrapolated to smaller or larger stems
 if (param$height_method == "field") {
-  height_curve <- data.frame(diam_cm = seq(min(height_obs$diam_cm), 
-    max(height_obs$diam_cm), length.out = 200))
+  d_meas <- range(height_obs$diam_cm)
+  d_all <- range(c(height_obs$diam_cm, height_pred_fig$diam_cm))
+  height_curve <- data.frame(diam_cm = sort(unique(c(d_meas,
+    seq(d_all[1], d_all[2], length.out = 400)))))
   height_curve$height_m <- heightPredict(height_curve$diam_cm, height_mod)
+  # The ends of the measured range are in both parts they join, so that the
+  # line is continuous. A part of a single point is not drawn
+  height_curve <- bind_rows(
+    mutate(filter(height_curve, diam_cm <= d_meas[1]), part = "below"),
+    mutate(filter(height_curve, diam_cm >= d_meas[1], diam_cm <= d_meas[2]), part = "within"),
+    mutate(filter(height_curve, diam_cm >= d_meas[2]), part = "above")) %>%
+    group_by(part) %>%
+    filter(n() > 1) %>%
+    ungroup() %>%
+    mutate(fit = ifelse(part == "within", "Within measured diameters", "Extrapolated"))
   p_height <- p_height +
     geom_line(data = height_curve, aes(x = diam_cm, y = height_m, 
-      colour = "Fitted model"), linewidth = 0.7)
+      colour = "Fitted model", group = part, linetype = fit), linewidth = 0.7) +
+    scale_linetype_manual(NULL, 
+      values = c("Within measured diameters" = "solid", "Extrapolated" = "dashed")) +
+    labs(subtitle = paste("Fitted model dashed where heights are extrapolated beyond",
+      "the diameters of the height measurements"))
 }
 p_height <- p_height +
   scale_colour_manual(NULL, 

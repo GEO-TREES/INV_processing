@@ -47,7 +47,7 @@ app_help <- list(
 
   # Plots and quadrats
   quad_dim = "Each plot is cut into quadrats of this size, and AGB density is estimated for each one.",
-  quad_grid_tol = "If the plot is not a whole number of quadrats, strips along its edges are discarded. This is the largest share of a plot which may be discarded before processing stops, as a percentage, e.g. 10. It is written to the parameters file as a proportion, 0.1.",
+  quad_grid_tol = "Where a plot is not a whole number of quadrats long or wide, strips along its edges are left outside the quadrat grid, e.g. 36% of a 250 x 250 m plot with 100 x 100 m quadrats. Stems in these strips are not included in AGB density estimates, unless they are within the distance set below of a quadrat. If the strips of any plot are a larger share of its area than this percentage, processing stops with an error, so that quadrats which do not suit the plots are noticed. It is written to the parameters file as a proportion, e.g. 0.1 for 10%.",
   quad_origin = "Where the quadrat grid sits if the plot is not a whole number of quadrats. Centred leaves equal strips on opposite edges. From the origin corner starts the grid at coordinates 0, 0.",
   outside_max_dist_m = "Stems mapped just outside the quadrat grid are often mapping errors. Those within this distance are moved to the nearest quadrat, and the rest are discarded of AGB density. 0 leaves all of them out.",
   polygon_method = "How the surveyed plot is placed on the ground from its GNSS points, which can be at the corners and at points between them. Procrustes trusts the plot dimensions and only shifts and rotates it. Affine also lets it stretch. Exact uses the GNSS coordinates of the corner points as measured.",

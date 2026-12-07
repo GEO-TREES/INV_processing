@@ -147,7 +147,7 @@ test_that("parameters files written by the app are accepted by 00_param.R", {
   msg <- function(...) tryCatch(appParamBuild(appValues(...)), error = conditionMessage)
   expect_equal(appUserMsg(msg(author_name = "")),
     "Author name is needed for the meta-data of the outputs")
-  expect_match(appUserMsg(msg(quad_grid_tol = 2)), "^Plot area which can be discarded must be")
+  expect_match(appUserMsg(msg(quad_grid_tol = 2)), "^Largest share of a plot left outside the quadrat grid must be")
   expect_match(appUserMsg(msg(site_id = "My site")), "^Site ID must only contain")
   expect_equal(appUserMsg("`not_an_input` is kept"), "`not_an_input` is kept")
   expect_match(appUserMsg(msg(author_email = "me at home")), "^Author email must be an email address")
@@ -661,6 +661,42 @@ test_that("figures of the effect of choices follow the choices", {
   expect_equal(appPreviewHeight(eq)$lo[1], appPreviewHeight(eq)$H[1] - 1.96 * 0.181)
   expect_null(appPreviewHeight(NULL, NULL))
 
+  # Height: least-squares fits of the forms of model, as ../03_height.R
+  # compares them, with a curve for each form fitted
+  hd <- read.csv("./vignettes/worked_example/data-raw/data/hd.csv")
+  fits <- appHeightFits(hd)
+  expect_equal(names(fits$models), names(app_height_forms))
+  comp <- suppressMessages(BIOMASS::modelHD(hd$diam_cm, hd$height_m, bayesian = FALSE,
+    useCache = FALSE, drawGraph = FALSE))
+  expect_equal(unname(fits$rse), comp$RSE)
+  cv <- appPreviewHeight(NULL, hd, 200, fits)
+  expect_equal(names(cv), c("D", names(app_height_forms)))
+  expect_equal(max(cv$D), 200)
+  expect_equal(cv$weibull[50], BIOMASS::retrieveH(cv$D[50], fits$models$weibull)$H)
+  expect_match(appHeightFitsNote(fits, "best"), "Of these least-squares fits, Weibull has the lowest")
+  one <- appHeightFits(hd, "log2")
+  expect_equal(names(appPreviewHeight(NULL, hd, NULL, one)), c("D", "log2"))
+  expect_match(appHeightFitsNote(one, "log2"), "^Curve of the Log-quadratic")
+  expect_no_match(appHeightFitsNote(one, "log2"), "lowest")
+  # A form which can't be fitted is left out, and named in the note
+  local({
+    fit_hd <- BIOMASS::modelHD
+    local_mocked_bindings(modelHD = function(..., method) {
+      if (method == "michaelis") stop("singular gradient")
+      fit_hd(..., method = method)
+    }, .package = "BIOMASS")
+    f <- appHeightFits(hd)
+    expect_equal(f$failed, "michaelis")
+    expect_equal(names(appPreviewHeight(NULL, hd, NULL, f))[-1], c("log1", "log2", "weibull"))
+    expect_match(appHeightFitsNote(f), "Could not be fitted by least squares: Michaelis-Menten.")
+  })
+  # Too few measurements: no curve
+  few <- appHeightFits(hd[1:10, ])
+  expect_length(few$models, 0)
+  expect_match(appHeightFitsNote(few), "at least 15 height measurements")
+  expect_null(appPreviewHeight(NULL, hd[1:10, ], NULL, few))
+  expect_null(appHeightFitsNote(appHeightFits(NULL)))
+
   # AGB: in Mg, and allometries which use H need a height model
   models <- list(
     site = list(formula = "a * (WD * D^2 * H)^b", parameters = c(a = 0.0673, b = 0.976),
@@ -810,6 +846,45 @@ test_that("progress of a run is read from its log", {
   pr <- appRunProgress(c("07_agb_mc.R", "1 / 5 - 1 (3 trees)", "5 / 5 - 5 (2 trees)"),
     "07_agb_mc", "08_stem_summ")
   expect_equal(pr$frac, 0.45)
+})
+
+test_that("inputs filled from a parameters file are found, with their value and page", {
+  p <- list(site_id = "Site1", raw_dir = "./dat/L0", quad_dim = c(20, 25),
+    quad_grid_tol = 0.5, multi_stem_method = "stem", diam_error = 0.1,
+    corner_error = "residual",
+    rocrate = list(author_name = "A Name", licence = "CC-BY-4.0"),
+    agb_custom = list(formula = "a * D^b", parameters = list(a = 1, b = 2), sigma = 0))
+  x <- appFromFile(p)
+  expect_true(all(c("site_id", "raw_dir", "quad_dim_x", "quad_dim_y", "quad_grid_tol",
+    "multi_stem_method", "diam_error", "diam_error_sd", "corner_error", "author_name",
+    "agb_custom_formula", "agb_custom_sigma") %in% names(x)))
+  # Not given by the file, or without an input
+  expect_false(any(c("acquisition_id", "out_dir", "corner_error_sd", "author_email",
+    "licence", "agb_custom_link") %in% names(x)))
+  # A parameter given as its default is marked as well
+  expect_equal(x$multi_stem_method, "stem")
+  # A percentage on the page
+  expect_equal(x$quad_grid_tol, 50)
+  # A default directory is the path the app fills in, not the empty input
+  d <- appDirs("Site1", "2024", "v1")
+  x_dir <- appFromFile(list(site_id = "Site1", acquisition_id = "2024",
+    product_version = "v1", raw_dir = d$raw_dir, out_dir = d$out_dir))
+  expect_equal(x_dir$raw_dir, d$raw_dir)
+  expect_equal(x_dir$out_dir, d$out_dir)
+  # Tables are marked only when found in the raw data directory of the file
+  expect_true(appIsBaseRawDir("./dat/L0", p))
+  expect_true(appIsBaseRawDir("dat/L0/", p))
+  expect_false(appIsBaseRawDir("./dat/L1", p))
+  expect_true(appIsBaseRawDir(d$raw_dir, list(site_id = "Site1", acquisition_id = "2024")))
+  expect_false(appIsBaseRawDir(d$raw_dir, NULL))
+  expect_equal(appInputPage(c("site_id", "raw_dir", "quad_dim_x", "diam_error_sd",
+    "agb_custom_formula", "author_name")),
+    c("site", "data", "quad", "mc", "agb", "site"))
+  expect_true(appSameValue(50, 50L))
+  expect_true(appSameValue("", NULL))
+  expect_true(appSameValue(NA, ""))
+  expect_false(appSameValue("a", "b"))
+  expect_false(appSameValue(1, NULL))
 })
 
 test_that("the download of the outputs is named as the L1, L2 and L3 files", {

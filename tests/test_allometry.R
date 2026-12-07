@@ -456,3 +456,37 @@ test_that("quadAreaSimu() gives the area of each quadrat in each simulation", {
   expect_equal(rownames(a), c("a", "b"))
   expect_equal(unname(a), matrix(c(0.25, 0.25, 0.16, 1), nrow = 2))
 })
+
+# rstan sends output to a file while it compiles a model, and its clean up
+# fails with "invalid connection" if the compilation fails. A stand-in for it
+stanFail <- function(msg) {
+  zz <- file(tempfile(), open = "wt")
+  sink(zz, type = "output")
+  on.exit(close(zz), add = TRUE)
+  on.exit(sink(type = "output"), add = TRUE)
+  stop(msg)
+}
+
+test_that("stanCompile() reports a failed compilation, not the error of its clean up", {
+  n_sink <- sink.number()
+  expect_error(stanFail("Compilation ERROR, function(s)/method(s) not created!"),
+    "invalid connection")
+  expect_error(
+    stanCompile(stanFail("Compilation ERROR, function(s)/method(s) not created!"),
+      "Bayesian height-diameter model", "Another model can be used instead."),
+    paste0("^The Bayesian height-diameter model could not be compiled\\. .*C\\+\\+ ",
+      "toolchain.*xcode-select --install.*Rtools.*Another model can be used ",
+      "instead\\. The error of the compilation: Compilation ERROR"))
+  expect_equal(sink.number(), n_sink)
+  expect_output(print("output is not diverted"), "output is not diverted")
+})
+
+test_that("stanCompile() restores output left diverted, and passes on other errors", {
+  n_sink <- sink.number()
+  expect_error(stanCompile({
+    sink(tempfile())
+    stop("Some other error")
+  }, "model"), "^Some other error$")
+  expect_equal(sink.number(), n_sink)
+  expect_equal(stanCompile(1 + 1, "model"), 2)
+})

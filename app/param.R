@@ -475,7 +475,7 @@ app_labels <- c(
   crown_custom = "Crown area model",
   taper_species = "Species terms of the taper model",
   quad_dim = "Quadrat width and length", quad_origin = "Offset of the quadrat grid",
-  quad_grid_tol = "Plot area which can be discarded",
+  quad_grid_tol = "Largest share of a plot left outside the quadrat grid",
   corner_outlier_dist_m = "Distance at which a GNSS point is an outlier",
   outside_max_dist_m = "Distance within which stems outside the grid are kept",
   corner_error = "Error of GNSS coordinates",
@@ -911,6 +911,129 @@ appParamValues <- function(p) {
     unmapped_method = p$unmapped_method,
     crown_method = p$crown_method,
     crown_custom = eq(p$crown_custom))
+}
+
+#' Inputs of the app which a parameters file fills
+#'
+#' Used to mark the inputs filled from a parameters file which was loaded, see
+#' `loadParam()` in ./app.R. Only parameters which the file gives are marked,
+#' also where the file gives the default. The allometries of individual
+#' stems, `stem_allometry_custom`, are not marked
+#'
+#' @param p named list of parameters, the valid entries of the file
+#' @param v values of the inputs, from `appParamValues(p)`
+#'
+#' @return named list, one item per input which the file fills, named by the
+#'     ID of the input, with the value the input is given
+#'
+appFromFile <- function(p, v = appParamValues(p)) {
+  id <- character(0)
+  for (i in names(p)) {
+    id <- c(id, if (i == "rocrate") {
+      intersect(names(p$rocrate), c("author_name", "author_email", "affiliation"))
+    } else if (i == "quad_dim") {
+      c("quad_dim_x", "quad_dim_y")
+    } else if (i == "quad_origin") {
+      c("quad_origin", if (is.numeric(unlist(p[[i]]))) c("quad_origin_x", "quad_origin_y"))
+    } else if (i %in% c("corner_error", "diam_error")) {
+      c(i, if (is.numeric(p[[i]])) paste0(i, "_sd"))
+    } else if (i %in% c("height_custom", "taper_custom", "agb_custom", "crown_custom")) {
+      # An equation which is typed. The files of a fitted model are uploads
+      if (nzchar(p[[i]]$model %||% "")) character(0) else paste0(i, "_", 
+        intersect(names(p[[i]]), c("formula", "parameters", "sigma", "link", "units", 
+          "reference", "vcov")))
+    } else {
+      i
+    })
+  }
+  out <- list()
+  for (i in id) {
+    eq <- regmatches(i, regexec("^(height|taper|agb|crown)_custom_(.+)$", i))[[1]]
+    val <- if (length(eq) == 3) {
+      v[[paste0(eq[2], "_custom")]][[eq[3]]]
+    } else if (i %in% c("raw_dir", "out_dir")) {
+      # A default directory is left empty by `appParamValues()`, and the app
+      # then fills in the default, which is the path of the file
+      p[[i]]
+    } else if (i %in% names(v)) {
+      v[[i]]
+    } else {
+      next
+    }
+    # A percentage on the page, a proportion in param.yaml
+    if (i == "quad_grid_tol" && is.numeric(val)) {
+      val <- val * 100
+    }
+    out[i] <- list(val)
+  }
+  out
+}
+
+#' Page of the app on which an input is
+#'
+#' @param id IDs of inputs, see `appFromFile()`
+#'
+#' @return names of pages, see `app_page_params`, or "data"
+#'
+appInputPage <- function(id) {
+  par <- sub("^((height|taper|agb|crown)_custom)_.+$", "\\1", id)
+  par[par %in% c("author_name", "author_email", "affiliation")] <- "rocrate"
+  par <- sub("^(quad_dim|quad_origin)_[xy]$", "\\1", par)
+  par <- sub("^(corner_error|diam_error)_sd$", "\\1", par)
+  page <- rep(NA_character_, length(id))
+  for (i in names(app_page_params)) {
+    page[par %in% app_page_params[[i]]] <- i
+  }
+  # The directories are on the Data page
+  page[id %in% c("raw_dir", "out_dir")] <- "data"
+  page
+}
+
+#' Is a directory the raw data directory named in a parameters file?
+#'
+#' Used to mark the tables found through a parameters file which was loaded,
+#' see `fileTables()` in ./app.R
+#'
+#' @param dir directory of raw data tables, as given in the app
+#' @param p named list of parameters, the valid entries of the file. Where
+#'     the file gives no raw data directory, the default directory is used
+#'
+#' @return TRUE or FALSE
+#'
+appIsBaseRawDir <- function(dir, p) {
+  if (is.null(p) || length(dir) != 1) {
+    return(FALSE)
+  }
+  named <- p$raw_dir %||% ""
+  if (!nzchar(trimws(named))) {
+    named <- tryCatch(appDirs(p$site_id, p$acquisition_id, p$product_version)$raw_dir,
+      error = function(e) "")
+  }
+  norm <- function(x) sub("/+$", "", sub("^\\./", "", trimws(x)))
+  nzchar(norm(named)) && identical(norm(dir), norm(named))
+}
+
+#' Is the value of an input the value it was given?
+#'
+#' @param a,b values of an input. An empty value is NULL, NA or ""
+#'
+#' @return TRUE or FALSE
+#'
+appSameValue <- function(a, b) {
+  empty <- function(x) length(x) == 0 || all(is.na(x)) || all(!nzchar(as.character(x)))
+  if (empty(a) || empty(b)) {
+    return(empty(a) && empty(b))
+  }
+  if (length(a) != length(b)) {
+    return(FALSE)
+  }
+  if (is.numeric(a) && is.numeric(b)) {
+    return(isTRUE(all.equal(as.numeric(a), as.numeric(b))))
+  }
+  if (is.logical(a) && is.logical(b)) {
+    return(identical(as.logical(a), as.logical(b)))
+  }
+  setequal(trimws(as.character(a)), trimws(as.character(b))) 
 }
 
 #' Format parameters as YAML

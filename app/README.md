@@ -25,7 +25,7 @@ The app reads R scripts from the repository, and keeps the files it writes in a 
 3. **Stem selection** - Which stems are used to estimate AGB and AGBD.
 4. **Taxonomy** - How taxonomic names are matched to World Flora Online. After the step has run, names which were not matched can be matched by hand, from candidates given by World Flora Online or with a WFO ID.
 5. **Wood density** - The source of wood density estimates.
-6. **Height** - The height-diameter model, and the taper correction.
+6. **Height** - The height-diameter model, and the taper correction. A height-diameter model fitted to the height measurements needs a C++ toolchain, see Environment in `../README.md`. The page warns if none is found.
 7. **Biomass allometry** - The AGB allometry, and the allometries of individual stems.
 8. **Plots and quadrats** - The plot polygon method and the quadrat grid.
 9. **Uncertainty** - The sources of error which are propagated to AGBD.

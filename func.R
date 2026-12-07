@@ -1751,9 +1751,11 @@ heightBayes <- function(D, H, method, n_sim = 1000, seed = 42, rhat_max = 1.05,
 
   # brms and Stan give their own warnings if a model has not converged.
   # Convergence is reported below
-  mod <- suppressWarnings(do.call(BIOMASS::modelHD, c(list(D = D, H = H,
+  mod <- stanCompile(suppressWarnings(do.call(BIOMASS::modelHD, c(list(D = D, H = H,
     method = method, bayesian = TRUE, useCache = TRUE, drawGraph = FALSE,
-    seed = seed, refresh = 0), args)))
+    seed = seed, refresh = 0), args))), "Bayesian height-diameter model",
+    paste("The height_method options \"regional\" and \"custom\" need no",
+      "compilation, and can be used instead."))
 
   # The model must be fitted to these data, see above
   n_obs <- sum(!is.na(D) & !is.na(H))
@@ -1785,6 +1787,65 @@ heightBayes <- function(D, H, method, n_sim = 1000, seed = 42, rhat_max = 1.05,
       call. = FALSE)
   }
   mod
+}
+
+#' Message for a Stan model which could not be compiled
+#'
+#' @param what what the model is, e.g. "Bayesian height-diameter model"
+#' @param alt sentence on what can be used instead of the model, or NULL
+#' @param err error message of the compilation, or NULL
+#'
+#' @return character string
+#'
+stanToolchainMsg <- function(what, alt = NULL, err = NULL) {
+  paste0("The ", what, " could not be compiled. Fitting it with brms needs a ",
+    "working C++ toolchain, and the most common cause is that there is none: ",
+    "on macOS, the Xcode command line tools (`xcode-select --install`), for ",
+    "the same architecture as R, i.e. arm64 on Apple Silicon; on Windows, ",
+    "Rtools; on Linux, a C++ compiler and make. ",
+    if (!is.null(alt)) paste0(alt, " "),
+    if (!is.null(err) && nzchar(err)) paste0("The error of the compilation: ",
+      trimws(substr(err, 1, 500))))
+}
+
+#' Evaluate code which compiles a Stan model, with a clear error if the
+#' model can't be compiled
+#'
+#' rstan sends printed output to a file while it compiles a model. If the
+#' compilation fails, its clean up closes the file before it stops sending
+#' output to it, which fails with "invalid connection", and that error takes
+#' the place of the error of the compilation. Here the error of the
+#' compilation is reported, with what is needed to fix it, and output which
+#' the code left diverted is restored
+#'
+#' @param expr code which fits a model with brms
+#' @param what what the model is, for the message
+#' @param alt sentence on what can be used instead of the model, or NULL
+#'
+#' @return value of `expr`
+#'
+stanCompile <- function(expr, what, alt = NULL) {
+  n_sink <- sink.number()
+  errs <- list()
+  tryCatch(
+    withCallingHandlers(expr, error = function(e) {
+      errs[[length(errs) + 1]] <<- e
+    }),
+    error = function(e) {
+      for (i in seq_len(max(sink.number() - n_sink, 0))) {
+        try(sink(), silent = TRUE)
+      }
+      # The error before the error of the clean up
+      if (identical(conditionMessage(e), "invalid connection") && length(errs) > 1) {
+        e <- errs[[length(errs) - 1]]
+      }
+      msg <- conditionMessage(e)
+      if (grepl(paste0("compil|tools necessary|toolchain|xcrun|make: |",
+        "invalid connection"), msg, ignore.case = TRUE)) {
+        stop(stanToolchainMsg(what, alt, msg), call. = FALSE)
+      }
+      stop(e)
+    })
 }
 
 #' Predict stem height from a height-diameter model

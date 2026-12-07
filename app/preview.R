@@ -131,16 +131,101 @@ appPreviewStems <- function(stem, plot = NULL, diam_min = 10, include_broken = T
   invisible(n)
 }
 
+#' Forms of height-diameter model of ../03_height.R, `height_field`, as named
+#' by BIOMASS::modelHD(), with their labels and colours in the figure
+app_height_forms <- c(log1 = "Log-linear (log1)", log2 = "Log-quadratic (log2)",
+  weibull = "Weibull", michaelis = "Michaelis-Menten")
+app_height_form_col <- c(log1 = app_pv_col$keep, log2 = app_pv_col$out,
+  weibull = app_pv_col$third, michaelis = "#9a6fd0")
+
+#' Least-squares fits of the forms of height-diameter model, for the figure
+#'
+#' Fitted with BIOMASS::modelHD(bayesian = FALSE), as ../03_height.R compares
+#' the forms, which is fast and needs no compilation. The step fits the form
+#' used as a Bayesian model with brms, whose curve can differ. A form which
+#' can't be fitted, e.g. whose fit does not converge, is left out.
+#'
+#' @param meas data frame of measurements with `diam_cm` and `height_m`, or NULL
+#' @param forms forms of model to fit, names of `app_height_forms`
+#'
+#' @return list: `n`, the number of measurements with a diameter, `models`,
+#'     named list of the models fitted, `rse`, their residual standard error
+#'     (m), and `failed`, the forms which could not be fitted
+#'
+appHeightFits <- function(meas, forms = names(app_height_forms)) {
+  D <- suppressWarnings(as.numeric(meas$diam_cm))
+  H <- suppressWarnings(as.numeric(meas$height_m))
+  ok <- !is.na(D) & !is.na(H) & D > 0
+  out <- list(n = sum(ok), models = list(), rse = numeric(), failed = character())
+  # BIOMASS::modelHD() needs at least 15 measurements, as ../03_height.R
+  if (out$n < 15) {
+    out$failed <- forms
+    return(out)
+  }
+  for (f in forms) {
+    m <- tryCatch(suppressWarnings(suppressMessages(BIOMASS::modelHD(D = D[ok],
+      H = H[ok], method = f, bayesian = FALSE, useCache = FALSE, drawGraph = FALSE))),
+      error = function(e) NULL)
+    if (is.null(m) || !is.finite(m$RSE)) {
+      out$failed <- c(out$failed, f)
+    } else {
+      out$models[[f]] <- m
+      out$rse[[f]] <- m$RSE
+    }
+  }
+  out
+}
+
+#' Note under the figure of the least-squares fits
+#'
+#' @param fits from `appHeightFits()`
+#' @param form `height_field`, "best" or a form of model
+#'
+#' @return character string, or NULL if there are no measurements
+#'
+appHeightFitsNote <- function(fits, form = "best") {
+  if (is.null(fits) || fits$n == 0) {
+    return(NULL)
+  }
+  if (fits$n < 15) {
+    return(paste("No curve is drawn: at least 15 height measurements with a",
+      "diameter are needed to fit a model."))
+  }
+  lab <- app_height_forms[names(fits$rse)]
+  paste0(
+    if (form == "best") {
+      paste("Curves of the forms of model fitted by least squares, for",
+        "illustration only. The step fits the form used as a Bayesian model with",
+        "brms, whose curve can differ.")
+    } else {
+      paste0("Curve of the ", app_height_forms[[form]], " form, fitted by least ",
+        "squares for illustration only. The step fits it as a Bayesian model ",
+        "with brms, whose curve can differ.")
+    },
+    if (form == "best" && length(fits$rse) > 1) {
+      k <- which.min(fits$rse)
+      paste0(" Of these least-squares fits, ", lab[[k]], " has the lowest ",
+        "residual standard error, ", format(round(fits$rse[[k]], 3), nsmall = 3), " m.")
+    },
+    if (length(fits$failed) > 0) {
+      paste0(" Could not be fitted by least squares: ",
+        paste(app_height_forms[fits$failed], collapse = ", "), ".")
+    })
+}
+
 #' Figure of a height-diameter model, over height measurements
 #'
 #' @param eq list with `formula`, `parameters` (named numeric), `sigma` and
 #'     `link`, or NULL to show the measurements only
 #' @param meas data frame of measurements with `diam_cm` and `height_m`, or NULL
 #' @param diam_max largest diameter of the stem table, or NULL
+#' @param fits least-squares fits from `appHeightFits()`, drawn if `eq` is
+#'     NULL, or NULL
 #'
-#' @return data frame of the curve, invisibly
+#' @return data frame of the curve, invisibly. For `fits`, a column of
+#'     height for each form fitted
 #'
-appPreviewHeight <- function(eq = NULL, meas = NULL, diam_max = NULL) {
+appPreviewHeight <- function(eq = NULL, meas = NULL, diam_max = NULL, fits = NULL) {
   if (!is.null(meas)) {
     meas <- data.frame(D = suppressWarnings(as.numeric(meas$diam_cm)),
       H = suppressWarnings(as.numeric(meas$height_m)))
@@ -163,15 +248,54 @@ appPreviewHeight <- function(eq = NULL, meas = NULL, diam_max = NULL) {
       data.frame(D = D, H = H, lo = H * exp(-1.96 * s), hi = H * exp(1.96 * s))
     }
   }
-  y_top <- max(c(meas$H, curve$hi[is.finite(curve$hi)]), na.rm = TRUE)
+  # Least-squares fits: a curve for each form, as BIOMASS predicts height
+  fit_cv <- NULL
+  if (is.null(eq) && !is.null(meas) && length(fits$models) > 0) {
+    D <- seq(1, d_top, length.out = 200)
+    fit_cv <- data.frame(D = D, lapply(fits$models, function(m) {
+      as.numeric(BIOMASS::retrieveH(D = D, model = m)$H)
+    }))
+  }
+  y_fit <- unlist(fit_cv[-1])
+  y_fit <- y_fit[is.finite(y_fit)]
+  # Curves extrapolated far above the measurements are cut at the top
+  y_top <- max(c(meas$H, curve$hi[is.finite(curve$hi)],
+    pmin(y_fit, 1.5 * max(c(meas$H, 0)))), na.rm = TRUE)
   op <- appPvFrame(c(0, d_top), c(0, y_top), "Diameter (cm)", "Height (m)",
-    if (is.null(curve)) paste(nrow(meas), "height measurements")
+    if (!is.null(fit_cv)) {
+      paste(if (ncol(fit_cv) > 2) "Least-squares fits" else "Least-squares fit",
+        "to", nrow(meas), "height measurements")
+    }
+    else if (is.null(curve)) paste(nrow(meas), "height measurements")
     else if (is.null(meas)) "Height from the model"
     else paste("Height from the model, and", nrow(meas), "height measurements"))
   on.exit(par(op))
   if (!is.null(meas)) {
     points(meas$D, meas$H, pch = 16, cex = 0.6,
       col = grDevices::adjustcolor(app_pv_col$muted, 0.35))
+  }
+  if (!is.null(fit_cv)) {
+    # Dashed beyond the largest measured stem, where the curve is extrapolated
+    d_meas <- max(meas$D)
+    for (f in names(fit_cv)[-1]) {
+      inside <- fit_cv$D <= d_meas
+      lines(fit_cv$D[inside], fit_cv[[f]][inside], col = app_height_form_col[[f]], lwd = 2.5)
+      beyond <- fit_cv$D >= d_meas - diff(fit_cv$D[1:2])
+      if (sum(beyond) > 1) {
+        lines(fit_cv$D[beyond], fit_cv[[f]][beyond], col = app_height_form_col[[f]],
+          lwd = 2.5, lty = 2)
+      }
+    }
+    f <- names(fit_cv)[-1]
+    extrap <- d_top > d_meas
+    legend("bottomright", c(paste0(app_height_forms[f], ", RSE ",
+      format(round(fits$rse[f], 3), nsmall = 3), " m"),
+      if (extrap) "Beyond the largest measured stem", "Measured"),
+      bty = "n", cex = 0.9, lwd = c(rep(2.5, length(f)), if (extrap) 1.5, NA),
+      lty = c(rep(1, length(f)), if (extrap) 2, NA), pch = c(rep(NA, length(f)), if (extrap) NA, 16),
+      col = c(app_height_form_col[f], if (extrap) app_pv_col$muted, app_pv_col$muted),
+      pt.cex = 0.8)
+    return(invisible(fit_cv))
   }
   if (!is.null(curve)) {
     ok <- is.finite(curve$lo) & is.finite(curve$hi)

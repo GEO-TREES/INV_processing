@@ -2,6 +2,13 @@
 
 This repository contains the GEO-TREES tree inventory data processing pipeline. It produces estimates of above-ground biomass density (AGBD), with their uncertainty, from tree inventory data.
 
+The pipeline can be run in two ways:
+
+* Interactively, as a [Shiny app](#shiny-app), which guides the user through uploading the tables, setting the processing choices and checking the results
+* With [R scripts](#automated-processing-in-r), run with a single command, to process many sites or to reproduce a run
+
+Methods are explained in greater detail in the [worked example](#worked-example).
+
 Key steps:
 
 * Format raw tree inventory data to match the GEO-TREES data format
@@ -20,13 +27,6 @@ The outputs are the GEO-TREES data products:
 * Cleaned inventory data tables (L1)
 * Stem-level biomass estimates and plot polygons (L2)
 * Quadrat-level AGBD and uncertainty (L3)
-
-The pipeline can be run in two ways:
-
-* Interactively, as a [Shiny app](#shiny-app), which guides the user through uploading the tables, setting the processing choices and checking the results
-* With [R scripts](#automated-processing-in-r), run with a single command, to process many sites or to reproduce a run
-
-Methods are explained in greater detail in the [worked example](#worked-example).
 
 ## Overview
 
@@ -241,7 +241,7 @@ Requirements:
 
 - **R 4.5 or later**, from <https://cloud.r-project.org>
 - **Internet connection** for the first run of a site. Taxonomic names are matched to World Flora Online, and climate layers are downloaded.
-- **Optional, C++ toolchain**, to fit local height-diameter models (`height_method: "field"`), which `brms` compiles. Install [Rtools](https://cran.r-project.org/bin/windows/Rtools/) on Windows, or run `xcode-select --install` in a terminal on macOS. On Apple Silicon the toolchain must be built for arm64, the architecture of R: an x86_64 toolchain gives errors such as `xcrun: error: unable to load libxcrun ... incompatible architecture`, and must be reinstalled. Without a working toolchain the height step stops with a message which says so, and the Height page of the app shows a warning. `height_method` `"regional"` and `"custom"` need no compilation.
+- **Optional, C++ toolchain**, to fit local height-diameter models (`height_method: "field"`), compiled with `brms`. Install [Rtools](https://cran.r-project.org/bin/windows/Rtools/) on Windows, or run `xcode-select --install` in a terminal on macOS. On Apple Silicon the toolchain must be built for arm64. An x86_64 toolchain gives errors such as `xcrun: error: unable to load libxcrun ... incompatible architecture`, and must be reinstalled. Without a working toolchain the height step stops, and the Height page of the app shows a warning. `height_method:` `"regional"` and `"custom"` do not need a C++ toolchain.
 - **Latest release of this repository** from <https://github.com/GEO-TREES/INV_processing/releases>.
 
 Open R in the repository root and run once:

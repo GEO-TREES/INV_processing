@@ -812,6 +812,17 @@ test_that("progress of a run is read from its log", {
   expect_equal(pr$frac, 0.45)
 })
 
+test_that("the download of the outputs is named as the L1, L2 and L3 files", {
+  d <- tempfile("zip_")
+  p <- list(site_id = "Site1", acquisition_id = "2024", product_version = "v1")
+  expect_equal(appZipName(p, d, "v0.2"), "Site1_INV_2024_v1_v0-2.zip")
+  # The software version of the outputs, not of the code now
+  dir.create(file.path(d, "L1"), recursive = TRUE)
+  writeLines("a", file.path(d, "L1", "Site1_INV_2024_v1_v0-1_L1_stem.csv"))
+  expect_equal(appZipName(p, d, "v0.2"), "Site1_INV_2024_v1_v0-1.zip")
+  unlink(d, recursive = TRUE)
+})
+
 test_that("the cache of name matches is kept with the outputs", {
   d <- tempfile("wfo_")
   indir <- file.path(d, "L0", "v1")

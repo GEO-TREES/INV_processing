@@ -3298,8 +3298,7 @@ server <- function(input, output, session) {
   })
   output$dl_out <- downloadHandler(
     filename = function() {
-      p <- param()
-      paste0(p$site_id, "_INV_", p$acquisition_id, "_", gsub("_", "-", appOutLabel(p)), ".zip")
+      appZipName(param(), dirs()$ver_dir, app_software_version)
     },
     content = function(file) {
       d <- dirs()

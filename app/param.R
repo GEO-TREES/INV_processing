@@ -127,6 +127,31 @@ appOutLabel <- function(p) {
   "v1"
 }
 
+#' Name of the download of the outputs of a run
+#'
+#' The levels of the directories of official GEO-TREES uploads, as in the
+#' names of the L1, L2 and L3 files written by ../10_brm.R:
+#' <SITE>_INV_<ACQUISITION>_<PRODUCT VERSION>_<SOFTWARE VERSION>. The download
+#' holds every level, so the name has no level. The software version is that
+#' of the code which made the outputs, read from the name of the L1 stem
+#' table, or of the code now if there is no such file
+#'
+#' @param p parameters, with `site_id`, `acquisition_id` and `product_version` 
+#'     or `out_dir`
+#' @param ver_dir output directory, `out_dir`
+#' @param software_version version of the code now, e.g. "v0.1"
+#'
+#' @return file name, e.g. "PanamaCanal_INV_2023_v1_v0-1.zip"
+#'
+appZipName <- function(p, ver_dir, software_version) {
+  f <- list.files(file.path(ver_dir, "L1"), "_L1_stem\\.csv$")
+  if (length(f) == 1) {
+    return(paste0(sub("_L1_stem\\.csv$", "", f), ".zip"))
+  }
+  paste0(paste(p$site_id, "INV", p$acquisition_id, gsub("_", "-", appOutLabel(p)),
+    gsub("\\.", "-", software_version), sep = "_"), ".zip")
+}
+
 #' Path of the cache of name matches of a run
 #'
 #' As in `wfoCacheLoad()` in ./run.R: `01_taxa/wfo_cache.csv` in the output

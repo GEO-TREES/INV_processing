@@ -2,6 +2,13 @@
 
 This repository contains the GEO-TREES tree inventory data processing pipeline. It produces estimates of above-ground biomass density (AGBD), with their uncertainty, from tree inventory data.
 
+The pipeline can be run in two ways:
+
+* Interactively, as a [Shiny app](#shiny-app), which guides the user through uploading the tables, setting the processing choices and checking the results
+* With [R scripts](#automated-processing-in-r), run with a single command, to process many sites or to reproduce a run
+
+Methods are explained in greater detail in the [worked example](#worked-example).
+
 Key steps:
 
 * Format raw tree inventory data to match the GEO-TREES data format
@@ -20,13 +27,6 @@ The outputs are the GEO-TREES data products:
 * Cleaned inventory data tables (L1)
 * Stem-level biomass estimates and plot polygons (L2)
 * Quadrat-level AGBD and uncertainty (L3)
-
-The pipeline can be run in two ways:
-
-* Interactively, as a [Shiny app](#shiny-app), which guides the user through uploading the tables, setting the processing choices and checking the results
-* With [R scripts](#automated-processing-in-r), run with a single command, to process many sites or to reproduce a run
-
-Methods are explained in greater detail in the [worked example](#worked-example).
 
 ## Overview
 

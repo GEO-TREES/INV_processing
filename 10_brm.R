@@ -171,7 +171,7 @@ rocrateId <- function(x) {
 
 # Author, identified by their name
 me <- entity(
-  x = rocrateId(param$rocrate$author_name),
+  rocrateId(param$rocrate$author_name),
   type = "Person",
   name = param$rocrate$author_name,
   email = param$rocrate$author_email
@@ -179,55 +179,55 @@ me <- entity(
 
 # Affiliation
 aff <- entity(
-  x = rocrateId(param$rocrate$affiliation),
+  rocrateId(param$rocrate$affiliation),
   type = "Organization",
   name = param$rocrate$affiliation
 )
 
 # License
 lic <- entity(
-  x = param$rocrate$license,
+  param$rocrate$license,
   type = c("File", "CreativeWork") 
 )
 
 # Input directory
 indir <- entity(
-  x = paste0(param$raw_dir, "/"),
+  paste0(param$raw_dir, "/"),
   type = "Dataset",
   description = "Directory containing raw L0 data."
 )
 
 # Output files
 L1_stem_outfile <- entity(
-  x = file.path(L_dir_list[["L1"]], paste0(L1_filename, "_stem", ".csv")),
+  file.path(L_dir_list[["L1"]], paste0(L1_filename, "_stem", ".csv")),
   type = "File",
   description = "L1 re-formatted stem measurements.",
   encodingFormat = "text/csv"
 )
 
 L1_pt_outfile <- entity(
-  x = file.path(L_dir_list[["L1"]], paste0(L1_filename, "_pt", ".csv")),
+  file.path(L_dir_list[["L1"]], paste0(L1_filename, "_pt", ".csv")),
   type = "File",
   description = "L1 re-formatted plot geo-location points",
   encodingFormat = "text/csv"
 )
 
 L1_plot_outfile <- entity(
-  x = file.path(L_dir_list[["L1"]], paste0(L1_filename, "_plot", ".csv")),
+  file.path(L_dir_list[["L1"]], paste0(L1_filename, "_plot", ".csv")),
   type = "File",
   description = "L1 re-formatted plot meta-data",
   encodingFormat = "text/csv"
 )
 
 L2_stem_outfile <- entity(
-  x = file.path(L_dir_list[["L2"]], paste0(L2_filename, "_stem", ".csv")),
+  file.path(L_dir_list[["L2"]], paste0(L2_filename, "_stem", ".csv")),
   type = "File",
   description = "L2 stem AGB estimates.",
   encodingFormat = "text/csv"
 )
 
 L2_poly_outfile <- entity(
-  x = file.path(L_dir_list[["L2"]], paste0(L2_filename, "_poly", ".gpkg")),
+  file.path(L_dir_list[["L2"]], paste0(L2_filename, "_poly", ".gpkg")),
   type = "File",
   description = "L2 plot polygons.",
   encodingFormat = "application/geopackage+sqlite3"
@@ -235,7 +235,7 @@ L2_poly_outfile <- entity(
 
 
 L3_quad_outfile <- entity(
-  x = file.path(L_dir_list[["L3"]], paste0(L3_filename, "_quad", ".gpkg")),
+  file.path(L_dir_list[["L3"]], paste0(L3_filename, "_quad", ".gpkg")),
   type = "File",
   description = "L3 AGBD estimates within plot quadrats.",
   encodingFormat = "application/geopackage+sqlite3"
@@ -243,7 +243,7 @@ L3_quad_outfile <- entity(
 
 # Parameters file
 yaml <- entity(
-  x = "param.yaml",
+  "param.yaml",
   type = "File",
   description = "Configuration parameters.",
   encodingFormat = "application/yaml"
@@ -251,7 +251,7 @@ yaml <- entity(
 
 # Software 
 code <- entity(
-  x = paste0("#INV_processing_", param$software_version),
+  paste0("#INV_processing_", param$software_version),
   type = c("SoftwareApplication", "SoftwareSourceCode"),
   name = "GEO-TREES AGBD processing pipeline",
   version = param$software_version,
@@ -261,7 +261,7 @@ code <- entity(
 
 # Execution action
 exec <- entity(
-  x = "#run-tree_inventory_pipeline",
+  "#run-tree_inventory_pipeline",
   type = "CreateAction",
   name = "Tree inventory pipeline execution",
   description = "Execute tree inventory pipeline to generate data products",
@@ -308,7 +308,8 @@ rocrate_list <- lapply(names(L_outfile_list), function(x) {
 
   rc %>%
     add_entity_value(id = "./", key = "author", value = list(`@id` = me$`@id`)) %>%
-    add_entity_value(id = "./", key = "license", value = list(`@id` = lic$`@id`)) %>%
+    add_entity_value(id = "./", key = "license", value = list(`@id` = lic$`@id`),
+      overwrite = TRUE) %>%
     add_entity_value(id = "./", key = "version", value = param$product_version) %>%
     add_entity_value(id = "./", key = "hasPart", 
       value = c(

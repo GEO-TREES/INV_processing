@@ -3164,3 +3164,213 @@ polyCoords <- function(x, id_col = "plot_id") {
 maxNA <- function(x) {
   if (all(is.na(x))) NA_real_ else max(x, na.rm = TRUE)
 }
+
+#' Fit plot polygons with each method of BIOMASS::plotPolygonFit()
+#'
+#' Fits the plot polygons with "procrustes", "affine" and "exact", to compare
+#' them in `polyMethodFig()`. A method which fails, e.g. "exact" where a plot
+#' lacks a corner, is left out with a message
+#'
+#' @param pt plot points, with `plot_id`, `x_rel_m`, `y_rel_m`, `corner`,
+#'     `rover_easting_utm_m` and `rover_northing_utm_m`, in one projected CRS
+#' @param max_dist distance (m) beyond which GNSS points are outliers, see
+#'     `corner_outlier_dist_m` in param.yaml
+#' @param methods methods of BIOMASS::plotPolygonFit()
+#'
+#' @return dataframe of fitted corners, one row per plot, method and corner:
+#'     `plot_id`, `method`, `x_rel`, `y_rel`, `X`, `Y` and `order`, the
+#'     position of the corner around the fitted polygon
+#'
+polyMethodFits <- function(pt, max_dist = 10,
+  methods = c("procrustes", "affine", "exact")) {
+  out <- lapply(methods, function(m) {
+    fit <- tryCatch(suppressMessages(BIOMASS::plotPolygonFit(
+      point_data = as.data.frame(pt),
+      method = m,
+      rel_col = c("x_rel_m", "y_rel_m"),
+      proj_col = c("rover_easting_utm_m", "rover_northing_utm_m"),
+      corner_col = "corner",
+      plot_col = "plot_id",
+      max_dist = max_dist,
+      rm_outliers = TRUE,
+      draw_plot = FALSE,
+      ask = FALSE)), error = function(e) {
+        message("Plot polygons could not be fitted with the \"", m, 
+          "\" method, left out of the comparison: ", conditionMessage(e))
+        NULL
+      })
+    if (is.null(fit)) return(NULL)
+    cc <- fit$corner_coord
+    data.frame(
+      plot_id = as.character(cc$plot_ID),
+      method = m,
+      x_rel = cc$x_rel,
+      y_rel = cc$y_rel,
+      X = cc$x_proj,
+      Y = cc$y_proj,
+      order = stats::ave(seq_len(nrow(cc)), as.character(cc$plot_ID), FUN = seq_along))
+  })
+  do.call(rbind, out)
+}
+
+#' Figure comparing plot polygons fitted with each method, for one plot
+#'
+#' The top panel shows the whole plot: the polygon fitted with each method
+#' and the GNSS points. Panels below zoom in on each corner, with offsets in
+#' m from the corner fitted with `method_used`, so that differences of a few
+#' metres between methods, invisible at the scale of the plot, can be seen.
+#' The top panel is in m from the south-west corner of the bounding box of
+#' the plot, as in 06_plot_poly.png
+#'
+#' @param corners fitted corners from `polyMethodFits()`
+#' @param pt plot points used in the fit, see `polyMethodFits()`
+#' @param plot plot ID
+#' @param method_used method used by the pipeline, see `polygon_method` in 
+#'     param.yaml, drawn with a thicker line
+#' @param zoom_m half-width (m) of the corner panels. By default, enough to 
+#'     show every fitted corner and GNSS corner point, at least 2 m
+#' @param outliers optional dataframe of GNSS points removed as outliers,
+#'     with `plot_ID`, `x_proj` and `y_proj`, as `$outliers` of
+#'     BIOMASS::plotPolygonFit(), drawn as crosses
+#'
+#' @return a gtable, to be saved with `ggplot2::ggsave()`, with the area of
+#'     each polygon (ha) and the half-width of the corner panels as 
+#'     attributes `area_ha` and `zoom_m`
+#'
+polyMethodFig <- function(corners, pt, plot, method_used, zoom_m = NULL,
+  outliers = NULL) {
+  meth_lev <- c("procrustes", "affine", "exact")
+  meth_col <- stats::setNames(fig_pal$series, meth_lev)
+  cc <- corners[corners$plot_id == plot, ]
+  cc <- cc[order(match(cc$method, meth_lev), cc$order), ]
+  if (!method_used %in% cc$method) method_used <- cc$method[1]
+  meths <- meth_lev[meth_lev %in% cc$method]
+  lab <- stats::setNames(ifelse(meths == method_used, paste0(meths, " (used)"), meths), meths)
+  cc$method <- factor(cc$method, levels = meths)
+  g <- pt[as.character(pt$plot_id) == plot & !is.na(pt$rover_easting_utm_m) &
+    !is.na(pt$rover_northing_utm_m), ]
+  g$type <- ifelse(g$corner %in% TRUE, "GNSS point, corner", "GNSS point, other")
+  # Outliers are drawn as crosses instead, and left out of the corner panels
+  if (!is.null(outliers) && nrow(outliers) > 0) {
+    o <- outliers[as.character(outliers$plot_ID) == plot, ]
+    out_key <- paste(o$x_proj, o$y_proj)
+    is_out <- paste(g$rover_easting_utm_m, g$rover_northing_utm_m) %in% out_key
+    g$type[is_out] <- "Outlier, removed"
+    g$corner[is_out] <- FALSE
+  }
+  pt_shape <- c("GNSS point, corner" = 2, "GNSS point, other" = 1, 
+    "Outlier, removed" = 4)
+  pt_shape <- pt_shape[names(pt_shape) %in% g$type]
+
+  # Area of each polygon, from the corners in order around it
+  area_ha <- vapply(meths, function(m) {
+    d <- cc[cc$method == m, ]
+    abs(sum(d$X * c(d$Y[-1], d$Y[1]) - c(d$X[-1], d$X[1]) * d$Y)) / 2 / 10000
+  }, numeric(1))
+
+  # Whole plot, in m from the south-west of the bounding box
+  x0 <- min(cc$X, g$rover_easting_utm_m)
+  y0 <- min(cc$Y, g$rover_northing_utm_m)
+  ring <- do.call(rbind, lapply(split(cc, cc$method), function(d) rbind(d, d[1, ])))
+  ring$lw <- ifelse(ring$method == method_used, 0.9, 0.5)
+  ref <- cc[cc$method == method_used, ]
+  ref_lab <- paste(ref$x_rel, ref$y_rel, sep = ", ")
+  cx <- mean(ref$X)
+  cy <- mean(ref$Y)
+  # Corner labels pushed out from the plot centre
+  push <- 0.06 * max(diff(range(cc$X)), diff(range(cc$Y)))
+  ang <- atan2(ref$Y - cy, ref$X - cx)
+  p_main <- ggplot2::ggplot() +
+    ggplot2::geom_path(data = ring, ggplot2::aes(x = X - x0, y = Y - y0,
+      colour = method, linewidth = method, group = method)) +
+    ggplot2::geom_point(data = g, ggplot2::aes(x = rover_easting_utm_m - x0,
+      y = rover_northing_utm_m - y0, shape = type), colour = fig_pal$ink, size = 1.8) +
+    ggplot2::annotate("text", x = ref$X - x0 + push * cos(ang), 
+      y = ref$Y - y0 + push * sin(ang), label = ref_lab, size = 3,
+      colour = fig_pal$ink_muted) +
+    ggplot2::scale_colour_manual(NULL, values = meth_col[meths], labels = lab) +
+    ggplot2::scale_linewidth_manual(NULL, values = stats::setNames(
+      ifelse(meths == method_used, 0.9, 0.5), meths), labels = lab) +
+    ggplot2::scale_shape_manual(NULL, values = pt_shape, breaks = names(pt_shape)) +
+    ggplot2::scale_x_continuous(expand = ggplot2::expansion(mult = 0.1)) +
+    ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = 0.1)) +
+    ggplot2::coord_equal() +
+    ggplot2::labs(
+      title = paste0("Plot ", plot, ": plot polygons fitted with each method"),
+      subtitle = paste0("Area: ", paste(sprintf("%s %.2f ha", meths, area_ha),
+        collapse = ", "), ". Corners labelled with their plot coordinates (x, y)"),
+      x = "Easting (m)", y = "Northing (m)") +
+    themeFig(11)
+
+  # Corner panels, ordered left to right as the corners appear in the plot:
+  # the upper corners first, each row from west to east
+  ord <- order(-round(ref$Y - cy), ref$X)
+  if (nrow(ref) == 4) {
+    top <- order(ref$Y, decreasing = TRUE)[1:2]
+    bot <- setdiff(seq_len(4), top)
+    ord <- c(top[order(ref$X[top])], bot[order(ref$X[bot])])
+  }
+  gc <- g[g$corner %in% TRUE, ]
+  off <- function(d, i) cbind(d$X - ref$X[i], d$Y - ref$Y[i])
+  if (is.null(zoom_m)) {
+    dist <- unlist(lapply(seq_len(nrow(ref)), function(i) {
+      d <- cc[cc$x_rel == ref$x_rel[i] & cc$y_rel == ref$y_rel[i], ]
+      e <- gc[gc$x_rel_m == ref$x_rel[i] & gc$y_rel_m == ref$y_rel[i], ]
+      c(abs(off(d, i)), abs(e$rover_easting_utm_m - ref$X[i]), 
+        abs(e$rover_northing_utm_m - ref$Y[i]))
+    }))
+    zoom_m <- max(2, ceiling(1.25 * max(dist, 0, na.rm = TRUE)))
+  }
+  p_corner <- lapply(ord, function(i) {
+    d <- cc[cc$x_rel == ref$x_rel[i] & cc$y_rel == ref$y_rel[i], ]
+    d$dx <- d$X - ref$X[i]
+    d$dy <- d$Y - ref$Y[i]
+    e <- gc[gc$x_rel_m == ref$x_rel[i] & gc$y_rel_m == ref$y_rel[i], ]
+    # Edges of each polygon from the corner towards its neighbours
+    edge <- do.call(rbind, lapply(split(cc, cc$method), function(m) {
+      if (nrow(m) == 0) return(NULL)
+      k <- which(m$x_rel == ref$x_rel[i] & m$y_rel == ref$y_rel[i])
+      if (length(k) != 1) return(NULL)
+      nb <- m[c(ifelse(k == 1, nrow(m), k - 1), ifelse(k == nrow(m), 1, k + 1)), ]
+      len <- sqrt((nb$X - m$X[k])^2 + (nb$Y - m$Y[k])^2)
+      f <- 3 * zoom_m / len
+      data.frame(method = m$method[1], x = m$X[k] - ref$X[i], y = m$Y[k] - ref$Y[i],
+        xend = m$X[k] - ref$X[i] + f * (nb$X - m$X[k]),
+        yend = m$Y[k] - ref$Y[i] + f * (nb$Y - m$Y[k]))
+    }))
+    ggplot2::ggplot() +
+      ggplot2::geom_hline(yintercept = 0, colour = fig_pal$grid) +
+      ggplot2::geom_vline(xintercept = 0, colour = fig_pal$grid) +
+      ggplot2::geom_segment(data = edge, ggplot2::aes(x = x, y = y, xend = xend, 
+        yend = yend, colour = method, linewidth = method)) +
+      ggplot2::geom_point(data = d, ggplot2::aes(x = dx, y = dy, colour = method),
+        shape = 15, size = 2.2) +
+      ggplot2::geom_point(data = e, ggplot2::aes(x = rover_easting_utm_m - ref$X[i],
+        y = rover_northing_utm_m - ref$Y[i]), shape = 2, size = 2.2, 
+        colour = fig_pal$ink) +
+      ggplot2::scale_colour_manual(values = meth_col[meths], guide = "none") +
+      ggplot2::scale_linewidth_manual(values = stats::setNames(
+        ifelse(meths == method_used, 0.9, 0.5), meths), guide = "none") +
+      ggplot2::coord_equal(xlim = c(-zoom_m, zoom_m), ylim = c(-zoom_m, zoom_m)) +
+      ggplot2::labs(title = paste0("Corner ", ref_lab[i]), x = "Easting offset (m)",
+        y = "Northing offset (m)") +
+      themeFig(9)
+  })
+  n_c <- length(p_corner)
+  caption <- grid::textGrob(paste0("Corner panels: ", zoom_m, " m either side of ",
+    "the corner fitted with the ", method_used, " method. Squares: fitted ",
+    "corners; triangles: GNSS points at the corner; lines: start of the polygon ",
+    "edges. procrustes keeps the plot's field shape (rotation and shift); ",
+    "affine allows stretch and shear; exact uses the GNSS corner points only") |>
+    strwrap(width = 35 * n_c + 40) |>
+    paste(collapse = "\n"),
+    x = 0.01, hjust = 0, gp = grid::gpar(fontsize = 8, col = fig_pal$ink_muted))
+  out <- gridExtra::arrangeGrob(
+    grobs = c(list(ggplot2::ggplotGrob(p_main)), lapply(p_corner, ggplot2::ggplotGrob), 
+      list(caption)),
+    layout_matrix = rbind(rep(1, n_c), seq_len(n_c) + 1, rep(n_c + 2, n_c)),
+    heights = c(3, 1.2, 0.3))
+  attr(out, "area_ha") <- area_ha
+  attr(out, "zoom_m") <- zoom_m
+  out
+}

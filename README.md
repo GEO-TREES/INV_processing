@@ -211,6 +211,7 @@ Figures to check the results of each step are also written to `report/`:
 * `04_agb_diam_class.png` - Share of AGB in each 10 cm diameter class, for trees used to estimate AGBD.
 * `05_diam_hist.png` - Diameter of stems used to estimate AGBD, all plots.
 * `06_plot_poly.png` - Fitted plot polygons, outlines of the GNSS corners, quadrats, and GNSS points, including outliers removed during polygon fitting, in each plot.
+* `06_plot_poly_methods_<plot_id>.png` - For each plot, the plot polygons fitted with each method of `BIOMASS::plotPolygonFit()` (procrustes, affine, exact), with the GNSS points, the area of each polygon, and panels zooming in on each corner, with offsets from the corner fitted with `polygon_method`. Methods that can't be fitted, e.g. exact where a corner has no GNSS point, are left out.
 * `06_plot_location_site.png` - Plot locations across the site, in longitude and latitude, with the GNSS corners and fitted plot polygons.
 * `06_stem_map.png` - Stem locations within the quadrat grid of each plot, with plot outlines, highlighting stems outside the plot, and stems in strips left out of the quadrat grid.
 * `06_subplot_map.png` - If the site supplies `subplot.csv`, field subplots in each plot, labelled with their ID and filled by the percentage of stems with coordinates outside their bounds, with these stems joined to the nearest edge of their subplot. Axis ranges differ between plots, with equal x and y scales.
@@ -239,12 +240,20 @@ Each step also prints summary tables to the console, e.g. the proportion of stem
 
 Requirements:
 
-- **R 4.5 or later**, from <https://cloud.r-project.org>
+- **R 4.5**, from <https://cloud.r-project.org>, the version recorded in `renv.lock`. Later versions may need packages to be built from source.
 - **Internet connection** for the first run of a site. Taxonomic names are matched to World Flora Online, and climate layers are downloaded.
 - **Optional, C++ toolchain**, to fit local height-diameter models (`height_method: "field"`), compiled with `brms`. Install [Rtools](https://cran.r-project.org/bin/windows/Rtools/) on Windows, or run `xcode-select --install` in a terminal on macOS. On Apple Silicon the toolchain must be built for arm64. An x86_64 toolchain gives errors such as `xcrun: error: unable to load libxcrun ... incompatible architecture`, and must be reinstalled. Without a working toolchain the height step stops, and the Height page of the app shows a warning. `height_method:` `"regional"` and `"custom"` do not need a C++ toolchain.
 - **Latest release of this repository** from <https://github.com/GEO-TREES/INV_processing/releases>.
 
-Open R in the repository root and run once:
+Start R with the repository root as the working directory. The `.Rprofile` of the repository activates `renv` (<https://rstudio.github.io/renv/>), which keeps the packages of the pipeline in a library of the project, `./renv/library/`, separate from other R libraries. On the first start `renv` installs itself. Then run once:
+
+```r
+renv::restore()
+```
+
+This installs the versions of the packages recorded in `renv.lock`, from CRAN and GitHub. Packages from CRAN are installed as binaries where these are available. `BIOMASS` is installed from the `BIOMASS_for_GEOTREES` branch on GitHub.
+
+To use the packages of the user's own R library instead of the project library, set `INV_RENV=FALSE` in `~/.Renviron` and restart R. The packages must then be installed separately:
 
 ```r
 install.packages(c("shiny", "bslib", "callr", "zip", "httr2", "stringdist",
@@ -252,8 +261,6 @@ install.packages(c("shiny", "bslib", "callr", "zip", "httr2", "stringdist",
   "yaml", "rocrateR", "remotes", "brms", "testthat", "paws"))
 remotes::install_github("umr-amap/BIOMASS@BIOMASS_for_GEOTREES")
 ```
-
-Alternatively, this repository uses `renv` ([https://github.com/rstudio/renv](https://github.com/rstudio/renv)) to record a reproducible R environment, with the versions of the packages used by the scripts, in `renv.lock`. Run `renv::restore()` to install these versions from CRAN and GitHub.
 
 The `./.renvignore` file specifies files and directories to be monitored for new packages. To add a new package to the project:
 

@@ -505,6 +505,24 @@ p_poly <- ggplot() +
 saveFig(p_poly, file.path(report_dir, "06_plot_poly.png"), 
   n_panel = nrow(plot_origin))
 
+# Comparison of the plot polygons fitted with each method of plotPolygonFit(),
+# "procrustes", "affine" and "exact", one figure per plot, with panels 
+# zooming in on each corner, as the methods differ by a few metres at most.
+# Only `polygon_method` is used downstream. Figures of plots no longer in the
+# data are removed first
+unlink(list.files(report_dir, pattern = "^06_plot_poly_methods_.*\\.png$",
+  full.names = TRUE))
+poly_methods <- polyMethodFits(pt_fit, param$corner_outlier_dist_m)
+for (i in sort(unique(poly_methods$plot_id))) {
+  p_methods <- polyMethodFig(poly_methods, pt_fit, i, param$polygon_method,
+    outliers = outliers)
+  f_methods <- file.path(report_dir, paste0("06_plot_poly_methods_", 
+    gsub("[^A-Za-z0-9_-]", "_", i), ".png"))
+  ggsave(f_methods, p_methods, width = 10, height = 9, dpi = 300, 
+    bg = fig_pal$surface)
+  message("Figure written: ", f_methods)
+}
+
 # Figure of plot locations across the site, in longitude and latitude
 corner_raw_poly <- st_sf(
   plot_id = unique(corner_raw$plot_id),

@@ -11,6 +11,7 @@ renv::install()
 renv::install("umr-amap/BIOMASS@BIOMASS_for_GEOTREES")
 
 # Snapshot package versions
+# Run in a UTF-8 locale, otherwise snapshot() escapes accented characters in renv.lock
 renv::snapshot()
 
 # Check renv status

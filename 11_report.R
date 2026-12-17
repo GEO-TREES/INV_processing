@@ -965,6 +965,8 @@ choice_md <- c(
 # captions. `report_figure` is the figure of the GEO-TREES site report which
 # each one reproduces, if any, see `report_fig`
 fRow <- function(file, section, caption) {
+  # No row for figures written once per plot where there are none
+  if (length(file) == 0) return(NULL)
   data.frame(file = file, section = section, caption = caption)
 }
 allom_eq <- if (param$height_method %in% c("field", "custom")) {
@@ -990,6 +992,11 @@ fig_index <- bind_rows(
   fRow("06_plot_poly.png", "Plot inventory", paste0("Plot polygons fitted to ",
     "GNSS points (", param$polygon_method, " method), outlines of the GNSS ",
     "corners, and ", quad_txt, ", in each plot")),
+  fRow(list.files(outdir, pattern = "^06_plot_poly_methods_.*\\.png$"), 
+    "Plot inventory", paste0("Plot polygons fitted to the GNSS points of one ",
+    "plot with each method of BIOMASS::plotPolygonFit() (procrustes, affine, ",
+    "exact), with panels zooming in on each corner. The ", 
+    param$polygon_method, " method is used")),
   fRow("06_stem_map.png", "Plot inventory", paste0("Stem locations in each ",
     "plot, with ", quad_txt, ", in plot coordinates. Stems outside the plot, ",
     "and stems in strips left out of the quadrat grid, are highlighted")),

@@ -5,6 +5,10 @@ on:
     tags:
       - 'v*' # Triggers when you push a tag from local (e.g., git tag v0.2). The tag must equal software_version in version.yaml
 
+# Let the workflow token create releases. Without this the release step can fail with a 403
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -13,7 +17,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v2
         with:
           # This includes the source code automatically
           generate_release_notes: true

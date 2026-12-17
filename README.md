@@ -287,3 +287,17 @@ To track data inputs and versions of the processing code, each `L`-level data ou
 A `param.yaml` file holds the user-defined parameters of each set of outputs of an acquisition. A copy of this file is placed alongside each `L`-level data output. A template of `param.yaml` is located in `./templates/param.yaml`, and each parameter is described in the [worked example](#worked-example). `./00_param.R` checks that all parameters are present and valid before processing.
 
 `./version.yaml` is used to track code versions. The version of the code is recorded in the RO-Crate file of each `L`-level data output, as a `SoftwareApplication` with the URL of the release, in the `software_version` column of the L3 dataset, and in `report/site_summary.csv`. It is also in the names of the L1, L2 and L3 files. It is not in the path of outputs: a run with a new version of the code is written to the same `out_dir`, so use `--clean` to delete the outputs of the earlier version of the code first. The `product_version` is also recorded in the RO-Crate file, as the `version` of the dataset.
+
+### Releasing a new version
+
+1. Set `software_version` in `./version.yaml` and in `./vignettes/worked_example/data-raw/data/version.yaml` to the new version, e.g. `"v0.3"`.
+2. Render `./vignettes/worked_example/worked_example.qmd`, so that the rendered worked example shows the new version.
+3. Commit these changes and push them to `main`.
+4. Create a tag with exactly the same name as `software_version`, and push it:
+
+```bash
+git tag v0.3
+git push origin v0.3
+```
+
+Pushing the tag runs `./.github/workflows/release.yaml`, which creates a GitHub release with generated release notes and attaches `version.yaml`. The tag must be identical to `software_version`, because the RO-Crate file of each output links to the release of that name. Tags are pushed one at a time, not with `git push --tags`, so that old local tags do not create releases.
